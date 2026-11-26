@@ -58,6 +58,7 @@ pub fn identity_parts(account: &DashboardEntry, preferences: &MenuBarPreferences
     match preferences.label_style {
         MenuBarLabelStyle::LabelThenEmail if !note.is_empty() => (note.into(), account.email.clone()),
         MenuBarLabelStyle::EmailThenLabel if !note.is_empty() && note != account.email => (account.email.clone(), note.into()),
+        MenuBarLabelStyle::LabelOnly if !note.is_empty() => (note.into(), String::new()),
         _ => (account.email.clone(), String::new()),
     }
 }
@@ -362,6 +363,12 @@ mod tests {
         preferences.label_style = MenuBarLabelStyle::LabelThenEmail;
         assert_eq!(identity_parts(&account, &preferences), ("Account one".into(), account.email.clone()));
         preferences.label_style = MenuBarLabelStyle::EmailOnly;
+        assert_eq!(identity_parts(&account, &preferences), (account.email.clone(), String::new()));
+        preferences.label_style = MenuBarLabelStyle::LabelOnly;
+        assert_eq!(identity_parts(&account, &preferences), ("Account one".into(), String::new()));
+        account.custom_label = Some("   ".into());
+        assert_eq!(identity_parts(&account, &preferences), (account.email.clone(), String::new()));
+        account.custom_label = None;
         assert_eq!(identity_parts(&account, &preferences), (account.email.clone(), String::new()));
     }
     #[test] fn families_and_windows_never_borrow_missing_data() {

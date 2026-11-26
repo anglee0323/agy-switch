@@ -39,7 +39,7 @@ export default function MenuBarPreferencesSettings() {
       </div>
       <div className="min-w-0 space-y-2">
         <label htmlFor="menu-bar-label" className="block text-sm font-medium text-gray-700 dark:text-gray-300">{zh ? '账号名称格式' : 'Account name format'}</label>
-        <select id="menu-bar-label" className={selectStyle} value={preferences.label_style} disabled={disabled} onChange={event => void update({ label_style: event.target.value as MenuBarPreferences['label_style'] })}><option value="email_then_label">{zh ? '邮箱优先' : 'Email first'}</option><option value="label_then_email">{zh ? '备注优先' : 'Note first'}</option><option value="email_only">{zh ? '仅邮箱' : 'Email only'}</option></select>
+        <select id="menu-bar-label" className={selectStyle} value={preferences.label_style} disabled={disabled} onChange={event => void update({ label_style: event.target.value as MenuBarPreferences['label_style'] })}><option value="email_then_label">{zh ? '邮箱优先' : 'Email first'}</option><option value="label_then_email">{zh ? '备注优先' : 'Note first'}</option><option value="email_only">{zh ? '仅邮箱' : 'Email only'}</option><option value="label_only">{zh ? '仅备注' : 'Note only'}</option></select>
       </div>
       <div className="min-w-0 space-y-2">
         <label htmlFor="menu-bar-reset-time" className="block text-sm font-medium text-gray-700 dark:text-gray-300">{zh ? '重置时间显示' : 'Reset time display'}</label>

@@ -31,7 +31,7 @@ export interface MenuBarPreferences {
     quota_scope: MenuBarQuotaScope;
     display_scope?: MenuBarQuotaScope;
     hide_unavailable?: boolean;
-    label_style?: 'email_then_label' | 'label_then_email' | 'email_only';
+    label_style?: 'email_then_label' | 'label_then_email' | 'email_only' | 'label_only';
     show_aggregate?: boolean;
     show_session?: boolean;
     show_weekly?: boolean;

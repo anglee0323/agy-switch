@@ -103,7 +103,7 @@ pub enum MenuBarQuotaScope {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum MenuBarLabelStyle { #[default] EmailThenLabel, LabelThenEmail, EmailOnly }
+pub enum MenuBarLabelStyle { #[default] EmailThenLabel, LabelThenEmail, EmailOnly, LabelOnly }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
