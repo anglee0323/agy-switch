@@ -6,7 +6,8 @@ weekly-only pool. Gemini 4 Carbon can report its own `gemini-carbon-5h` and
 `gemini-carbon-wtu-weekly` buckets. Neither dedicated pool may be averaged into
 shared Gemini, borrowed for other Gemini models, or assigned an invented window.
 When the provider does not report a Carbon bucket, Carbon keeps its per-model
-observation instead of borrowing shared Gemini. Gemini 4 Hydrogen and the bare
+observation instead of borrowing shared Gemini. Gemini 4 Hydrogen, Gemini 4 Neon
+(no dedicated bucket has been observed) and the bare
 Orchestrator (Carbon) and Orchestrator (Argon) identities follow their planner
 pool; they are not treated as separate shared allowances.
 
@@ -33,7 +34,7 @@ reported five-hour and weekly allowances. A depleted week cannot trigger switchi
 to an account just because its short window has recovered. Grouped menu/tray rows
 continue to show their individual source windows and reset times.
 
-Gemini 4 Argon, Carbon and Hydrogen are available as display selections even
+Gemini 4 Argon, Carbon, Hydrogen and Neon are available as display selections even
 before the catalog reports them. A reported dedicated pool can populate that selection without a catalog model;
 otherwise it shows unknown. Selecting or refreshing the row does not grant model
 access. Catalog models without a quota observation retain their names and metadata

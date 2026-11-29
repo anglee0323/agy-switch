@@ -274,6 +274,7 @@ pub fn builtin_fallback_prices() -> Vec<ApiPricing> {
         ApiPricing { model: "gemini-4-carbon".into(), input: carbon_input, output: carbon_output, cached: carbon_cached },
         ApiPricing { model: "gemini-4-argon".into(), input: carbon_input, output: carbon_output, cached: carbon_cached },
         ApiPricing { model: "gemini-4-hydrogen".into(), input: 1.50, output: 7.50, cached: 0.075 },
+        ApiPricing { model: "gemini-4-neon".into(), input: 3.00, output: 15.00, cached: 0.15 },
         ApiPricing { model: "gemini-3.8-flash".into(), input: flash_input, output: flash_output, cached: flash_cached },
         ApiPricing { model: "gemini-3.6-flash".into(), input: flash_input, output: flash_output, cached: flash_cached },
         ApiPricing { model: "gemini-3.5-flash-lite".into(), input: 0.30, output: 2.50, cached: 0.03 },
@@ -928,6 +929,57 @@ mod tests {
         assert_eq!((before[1].input, before[1].output, before[1].cached), (1.50, 7.50, 0.075));
         let after = parse_gemini_prices(md, NaiveDate::from_ymd_opt(2026, 12, 1).unwrap());
         assert_eq!((after[0].input, after[0].output, after[0].cached), (4.0, 20.0, 0.20));
+    }
+
+    #[test]
+    fn parses_gemini_4_neon_standard_rates_without_batch_rates() {
+        let md = r#"
+## Gemini 4 Neon  {% id="gemini-4-neon" %}
+
+{% callout type="note" %}
+  Gemini 4 Neon is not available on the Free tier.
+{% /callout %}
+
+{% tabs %}
+  {% tab title="Standard" %}
+  {% table %}
+  * Feature
+  * Free Tier
+  * Paid Tier, per 1M tokens in USD
+  ---
+  * Input price
+  * Not available
+  * $3.00
+  ---
+  * Output price (including thinking tokens)
+  * Not available
+  * $15.00
+  ---
+  * Context caching price
+  * Not available
+  * $0.15   
+  Implicit caching only (explicit caching is not supported).
+  {% /table %}
+  {% /tab %}
+  {% tab title="Batch" %}
+  {% table %}
+  * Input price
+  * Not available
+  * $1.50
+  ---
+  * Output price (including thinking tokens)
+  * Not available
+  * $7.50
+  {% /table %}
+  {% /tab %}
+{% /tabs %}
+        "#;
+        let prices = parse_gemini_prices(md, NaiveDate::from_ymd_opt(2026, 11, 29).unwrap());
+        assert_eq!(prices.len(), 1);
+        assert_eq!(prices[0].model, "gemini-4-neon");
+        assert_eq!((prices[0].input, prices[0].output, prices[0].cached), (3.0, 15.0, 0.15));
+        assert!(builtin_fallback_prices().iter().any(|price| price.model == "gemini-4-neon"
+            && (price.input, price.output, price.cached) == (3.0, 15.0, 0.15)));
     }
 
     #[test]
