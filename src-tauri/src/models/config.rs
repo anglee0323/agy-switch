@@ -23,6 +23,46 @@ pub struct AppConfig {
     pub network: NetworkPreferences,
     #[serde(default)]
     pub quota_valuation: QuotaValuationConfig,
+    /// Managed only by `resolve_quota_refresh_notice`; ordinary settings saves keep the disk value.
+    /// A configuration written before this field existed has not been migrated yet.
+    #[serde(default = "QuotaRefreshNotice::legacy")]
+    pub quota_refresh_notice: QuotaRefreshNotice,
+}
+
+/// One-time change of automatic quota queries to opt-in. Google has said that
+/// third-party software calling Antigravity's internal quota APIs with a user's
+/// credentials can get the account suspended, so background queries are off by
+/// default and existing users are told once why their setting changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QuotaRefreshNotice {
+    /// The configuration has been through the opt-in change.
+    pub migrated: bool,
+    /// The desktop app still has to explain the change.
+    pub pending: bool,
+    /// Automatic refresh was on before the change, so the notice offers to restore it.
+    pub previously_enabled: bool,
+}
+impl Default for QuotaRefreshNotice {
+    fn default() -> Self { Self { migrated: true, pending: false, previously_enabled: false } }
+}
+impl QuotaRefreshNotice {
+    fn legacy() -> Self { Self { migrated: false, pending: false, previously_enabled: false } }
+}
+
+impl AppConfig {
+    /// Turn automatic quota queries off once for a configuration saved by an
+    /// earlier version. Returns whether the configuration changed.
+    pub fn migrate_quota_refresh_opt_in(&mut self) -> bool {
+        if self.quota_refresh_notice.migrated { return false; }
+        self.quota_refresh_notice = QuotaRefreshNotice {
+            migrated: true,
+            pending: true,
+            previously_enabled: self.auto_refresh,
+        };
+        self.auto_refresh = false;
+        true
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -265,7 +305,7 @@ impl AppConfig {
             language: crate::modules::i18n::default_language(),
             theme: "system".to_string(),
             check_updates_on_startup: true,
-            auto_refresh: true,
+            auto_refresh: false,
             refresh_interval: 15,
             auto_sync: false,
             sync_interval: 5,
@@ -277,6 +317,7 @@ impl AppConfig {
             pinned_quota_models: PinnedQuotaModelsConfig::default(),
             network: NetworkPreferences::default(),
             quota_valuation: QuotaValuationConfig::default(),
+            quota_refresh_notice: QuotaRefreshNotice::default(),
         }
     }
 }

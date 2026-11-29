@@ -1067,6 +1067,19 @@ fn update_status(runtime: &Runtime, revision: u64, status: Status) {
 
 async fn evaluate(app: &tauri::AppHandle, force: bool) -> Result<(), String> {
     sync_external_config(&app.state::<Runtime>())?;
+    // Monitoring queries quota in the background, so it follows the automatic
+    // quota refresh setting. "Check now" is an explicit request and still runs.
+    // A switch already under way is allowed to finish.
+    if !force && !crate::modules::automatic_quota_refresh_enabled() {
+        let runtime = app.state::<Runtime>();
+        let mut d = runtime.data.lock().map_err(|_| "State unavailable")?;
+        if !d.commit_started && d.pending.is_none() {
+            if d.config.enabled && !d.failed {
+                d.status.set("blocked", "auto_refresh_required");
+            }
+            return Ok(());
+        }
+    }
     if evaluate_core(&app.state::<Runtime>(), NativeEnvironment, force).await? {
         let _ = app.emit("tray://account-switched", ());
         crate::modules::tray::update_tray_menus(app);

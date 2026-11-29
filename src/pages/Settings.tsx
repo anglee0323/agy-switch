@@ -300,8 +300,8 @@ function Settings() {
                                 <div className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-100">
                                     <RefreshCw className="h-4 w-4 text-blue-500" />
                                     <span>{t('local_settings.auto_refresh')}</span>
-                                    <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
-                                        {t('local_settings.auto_refresh_badge', '推荐开启')}
+                                    <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                                        {t('local_settings.auto_refresh_badge')}
                                     </span>
                                 </div>
                                 <p className="mt-1 text-xs leading-relaxed text-gray-500 dark:text-gray-400">

@@ -43,6 +43,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
                 desktop: state.config?.desktop ?? config.desktop,
                 menu_bar: state.config?.menu_bar ?? config.menu_bar,
                 dashboard: state.config?.dashboard ?? config.dashboard,
+                quota_refresh_notice: state.config?.quota_refresh_notice ?? config.quota_refresh_notice,
             }, loading: false }));
             const { isTauri } = await import('../utils/env');
             if (isTauri()) {

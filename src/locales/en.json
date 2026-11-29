@@ -1,4 +1,15 @@
 {
+  "quota_refresh_notice": {
+    "title_disabled": "Automatic quota refresh is now off",
+    "title_info": "About quota queries",
+    "risk": "Google has said that third-party software calling Antigravity's internal quota APIs with account credentials can get the account suspended. To reduce this risk, this version turns off automatic quota refresh by default, and low-quota switching pauses its monitoring.",
+    "manual": "You can still refresh quotas manually on the Accounts page. Manual refresh calls the same APIs, so use it only when needed.",
+    "restore_hint": "To restore it, choose Restore automatic refresh, or turn it on later in Settings.",
+    "keep_off": "Keep off",
+    "restore": "Restore automatic refresh",
+    "acknowledge": "OK",
+    "save_failed": "The setting was not saved. Try again."
+  },
   "local_dashboard": {
     "title": "Dashboard",
     "subtitle": "Antigravity local token usage",
@@ -114,8 +125,8 @@
     "background_tasks": "Background tasks",
     "background_tasks_desc": "Choose how often account quotas refresh and the active account syncs.",
     "auto_refresh": "Refresh account quotas",
-    "auto_refresh_desc": "Refresh quota and reset times for all accounts in the background, even when the main window is hidden.",
-    "auto_refresh_badge": "Recommended",
+    "auto_refresh_desc": "Query quota and reset times for all accounts in the background; low-quota switching also depends on it. Google has said that third-party software calling its internal quota APIs can get an account suspended, so this is off by default. When it is off, refresh quotas manually on the Accounts page.",
+    "auto_refresh_badge": "Suspension risk",
     "refresh_interval": "Refresh interval",
     "auto_sync": "Sync the official app's current account",
     "auto_sync_desc": "Keep the recorded account aligned with the official Antigravity app in the background, including when the main window is closed. Synchronization does not switch the client account. On macOS, import new accounts into account management first.",
@@ -416,6 +427,7 @@
       "checking": "Checking and executing switch",
       "ready": "Ready to switch shortly",
       "unsupported_client": "This client version does not support this safe switching mode",
+      "auto_refresh_required": "Automatic quota refresh is off, so monitoring is paused. Turn it on in Settings.",
       "state_unavailable": "Cannot read or save switch state; switching is paused"
     },
     "strategy_title": "Account selection order",

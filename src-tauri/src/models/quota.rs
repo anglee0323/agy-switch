@@ -193,6 +193,8 @@ mod tests {
         assert_eq!(model_quota_pool("gemini-4-argon-high", None), Some(QuotaPool::Argon));
         assert_eq!(model_quota_pool("gemini-4-carbon-high", None), Some(QuotaPool::Carbon));
         assert_eq!(model_quota_pool("gemini-4-hydrogen-xhigh", None), Some(QuotaPool::Gemini));
+        // No dedicated Neon bucket has been observed; Neon is not a Carbon/Argon pool.
+        assert_eq!(model_quota_pool("gemini-4-neon-xhigh", Some("Gemini 4 Neon (XHigh)")), Some(QuotaPool::Gemini));
         assert_eq!(model_quota_pool("gemini-pro-orchestrator", None), Some(QuotaPool::Carbon));
         assert_eq!(model_quota_pool("gemini-pro-orchestrator-argon", None), Some(QuotaPool::Argon));
         assert_eq!(model_quota_pool("gemini-pro-orchestrator-g1-pro", None), Some(QuotaPool::Argon));

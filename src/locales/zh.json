@@ -1,4 +1,15 @@
 {
+  "quota_refresh_notice": {
+    "title_disabled": "已关闭自动刷新额度",
+    "title_info": "额度查询风险提示",
+    "risk": "Google 已表示，第三方软件使用账号凭据调用 Antigravity 内部额度接口，可能导致账号被停用。为降低风险，此版本默认关闭后台自动刷新额度，低额度自动换号也随之暂停监测。",
+    "manual": "关闭后仍可在账号页手动刷新。手动刷新同样会调用该接口，请按需使用。",
+    "restore_hint": "如需恢复，可选择“恢复自动刷新”，也可以稍后在设置中开启。",
+    "keep_off": "保持关闭",
+    "restore": "恢复自动刷新",
+    "acknowledge": "知道了",
+    "save_failed": "设置未保存，请重试"
+  },
   "local_dashboard": {
     "title": "首页",
     "subtitle": "Antigravity 本地 Token 用量",
@@ -114,8 +125,8 @@
     "background_tasks": "后台任务",
     "background_tasks_desc": "设置账号配额刷新和当前账号同步频率。",
     "auto_refresh": "自动刷新账号配额",
-    "auto_refresh_desc": "在后台定时刷新全部账号的额度与重置时间，主窗口隐藏时仍持续运行。",
-    "auto_refresh_badge": "推荐开启",
+    "auto_refresh_desc": "在后台定时查询全部账号的额度与重置时间，低额度自动换号也依赖此项。Google 表示第三方软件调用其内部额度接口可能导致账号被停用，因此默认关闭；关闭时可在账号页手动刷新。",
+    "auto_refresh_badge": "存在封号风险",
     "refresh_interval": "刷新间隔",
     "auto_sync": "同步官方应用当前账号",
     "auto_sync_desc": "在后台校准官方 Antigravity 应用的当前账号记录，关闭主窗口后也会继续执行。同步不会切换客户端账号。macOS 上的新账号需先导入到账号管理。",
@@ -416,7 +427,8 @@
       "checking": "正在检查并执行换号",
       "ready": "就绪，即将完成换号",
       "unsupported_client": "当前客户端版本暂不支持此安全换号方式",
-      "state_unavailable": "无法读取或保存换号状态，暂不换号"
+      "state_unavailable": "无法读取或保存换号状态，暂不换号",
+      "auto_refresh_required": "自动刷新账号配额已关闭，暂停监测；可在设置中开启"
     },
     "strategy_title": "账号选择顺序",
     "strategy_round_robin": "循环轮换",

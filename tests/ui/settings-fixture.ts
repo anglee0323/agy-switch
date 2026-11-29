@@ -5,7 +5,7 @@ export async function settleKeyboardDrag(page: import('@playwright/test').Page) 
 
 // Installs an in-memory IPC double before importing the app. No native bridge,
 // filesystem, accounts, system preference or external quota request is involved.
-export function setupSettingsFixture(options: { theme?: string; language?: string; failLoad?: boolean; failLowQuotaLoad?: boolean; dashboardCards?: string[]; quotaScope?: string; autoRefresh?: boolean; autoSync?: boolean } = {}) {
+export function setupSettingsFixture(options: { theme?: string; language?: string; failLoad?: boolean; failLowQuotaLoad?: boolean; dashboardCards?: string[]; quotaScope?: string; autoRefresh?: boolean; autoSync?: boolean; quotaNotice?: { previously_enabled: boolean } } = {}) {
     const w = window as any;
     const callbacks: Record<number, Function> = {}; let callback = 1;
     const listeners: Record<string, number[]> = {};
@@ -13,7 +13,8 @@ export function setupSettingsFixture(options: { theme?: string; language?: strin
         dashboard: { cards: options.dashboardCards ?? ['total_tokens', 'input_tokens', 'output_tokens', 'cache_hit_rate', 'api_cost', 'first_text_latency', 'body_speed'], order: [] as string[] },
         desktop: { launch_at_login: false, hide_dock_icon: false, start_minimized: false }, menu_bar: { quota_scope: options.quotaScope || 'all' },
         network: { proxy_mode: 'system', proxy_url: '' },
-        quota_protection: { enabled: false, threshold_percentage: 10, monitored_models: [] }, pinned_quota_models: { models: [] } };
+        quota_protection: { enabled: false, threshold_percentage: 10, monitored_models: [] }, pinned_quota_models: { models: [] },
+        quota_refresh_notice: { migrated: true, pending: Boolean(options.quotaNotice), previously_enabled: Boolean(options.quotaNotice?.previously_enabled) } };
     const accounts = ['primary', 'backup', 'studio', 'personal'].map((name, index) => ({ id: `fixture-${index}`, email: `${name}@example.invalid`, created_at: 1, last_used: 1,
         token: { access_token: '', refresh_token: '', expires_in: 0, expiry_timestamp: 0, token_type: 'Bearer' },
         quota: { models: [{ name: 'gemini-test', display_name: 'Gemini test model', percentage: 80, reset_time: '2027-01-01T00:00:00Z' }], last_updated: 1800000000 } }));
@@ -50,9 +51,13 @@ export function setupSettingsFixture(options: { theme?: string; language?: strin
         invoke: async (command: string, args: any = {}) => {
             calls.push({ command, args: copy(args) });
             if (command === 'load_config') { if (w.__settingsFixture.failLoad) throw 'synthetic load rejection'; return copy(general); }
+            if (command === 'resolve_quota_refresh_notice') {
+                general = { ...general, auto_refresh: general.auto_refresh || Boolean(args.enableAutoRefresh), quota_refresh_notice: { ...general.quota_refresh_notice, pending: false } };
+                return copy(general);
+            }
             if (command === 'save_config') {
                 if (w.__settingsFixture.holdGeneralSave) return new Promise(resolve => { pendingGeneral = { resolve, config: copy(args.config) }; });
-                general = { ...copy(args.config), desktop: general.desktop, menu_bar: general.menu_bar, dashboard: general.dashboard }; return null;
+                general = { ...copy(args.config), desktop: general.desktop, menu_bar: general.menu_bar, dashboard: general.dashboard, quota_refresh_notice: general.quota_refresh_notice }; return null;
             }
             if (command === 'set_dashboard_cards') {
                 if (w.__settingsFixture.holdDashboardSave) return new Promise((resolve, reject) => { pendingDashboard = { resolve, reject, cards: copy(args.cards), order: copy(args.order) }; });

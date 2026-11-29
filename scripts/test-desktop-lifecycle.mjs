@@ -68,7 +68,7 @@ if (selfTest) {
     if (process.platform !== 'win32') chmodSync(join(root, 'runtime'), 0o700);
     writeFileSync(join(data, '.desktop-fixture'), 'Synthetic lifecycle fixture only\n');
     const config = JSON.stringify({ language: 'en', desktop: { launch_at_login: false, hide_dock_icon: false, start_minimized: true },
-      auto_refresh: false, auto_sync: false, check_updates_on_startup: false });
+      auto_refresh: false, auto_sync: false, check_updates_on_startup: false, quota_refresh_notice: { migrated: true, pending: false, previously_enabled: false } });
     writeFileSync(join(data, 'gui_config.json'), config);
     writeFileSync(join(data, 'accounts.json'), JSON.stringify({ version: '2.0', accounts: [], current_account_id: null }));
     const started = Date.now();

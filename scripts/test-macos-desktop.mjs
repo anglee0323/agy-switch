@@ -14,6 +14,7 @@ writeFileSync(join(root, '.desktop-fixture'), 'Synthetic desktop lifecycle data 
 writeFileSync(join(root, 'gui_config.json'), JSON.stringify({
   desktop: { launch_at_login: false, hide_dock_icon: true, start_minimized: true },
   auto_refresh: false, auto_sync: false, check_updates_on_startup: false,
+  quota_refresh_notice: { migrated: true, pending: false, previously_enabled: false },
 }));
 const build = spawnSync('cargo', ['build', '--locked', '--manifest-path', 'src-tauri/Cargo.toml', '--example', 'macos-desktop-check'], { encoding: 'utf8', timeout: 180000 });
 writeFileSync(join(output, 'build.log'), build.stdout + build.stderr);

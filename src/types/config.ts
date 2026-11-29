@@ -96,4 +96,6 @@ export interface AppConfig {
     quota_protection: QuotaProtectionConfig;
     pinned_quota_models: PinnedQuotaModelsConfig;
     quota_valuation?: QuotaValuationConfig;
+    /** Managed by resolve_quota_refresh_notice; ordinary saves keep the disk value. */
+    quota_refresh_notice?: { migrated: boolean; pending: boolean; previously_enabled: boolean };
 }

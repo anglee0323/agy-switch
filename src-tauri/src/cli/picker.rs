@@ -588,9 +588,73 @@ fn key_action(key: KeyEvent) -> KeyAction {
         _ => KeyAction::None,
     }
 }
+/// Read one terminal event. crossterm's Unix event source retries a hung-up
+/// terminal (`read` returning 0 or EIO) forever, so a closed window or dropped
+/// SSH session would otherwise leave the TUI spinning a full core.
+fn read_terminal_event() -> io::Result<Event> {
+    #[cfg(unix)]
+    {
+        use std::sync::atomic::Ordering;
+        hangup_watchdog::start();
+        hangup_watchdog::WAITING_FOR_INPUT.store(true, Ordering::SeqCst);
+        let event = event::read();
+        hangup_watchdog::WAITING_FOR_INPUT.store(false, Ordering::SeqCst);
+        event
+    }
+    #[cfg(not(unix))]
+    {
+        event::read()
+    }
+}
+
+#[cfg(unix)]
+mod hangup_watchdog {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Once;
+    use std::time::Duration;
+
+    pub(super) static WAITING_FOR_INPUT: AtomicBool = AtomicBool::new(false);
+    static START: Once = Once::new();
+
+    /// Exit once the terminal is gone; the thread sleeps in `poll` until then.
+    /// Exit only while the TUI is waiting for a key, so an account operation
+    /// already in progress is never cut short.
+    pub(super) fn start() {
+        START.call_once(|| {
+            let _ = std::thread::Builder::new()
+                .name("tty-hangup-watchdog".into())
+                .spawn(|| {
+                    if !wait_for_hangup(libc::STDIN_FILENO) { return; }
+                    while !WAITING_FOR_INPUT.load(Ordering::SeqCst) {
+                        std::thread::sleep(Duration::from_millis(50));
+                    }
+                    // 128 + SIGHUP, as a shell reports a hung-up job.
+                    std::process::exit(129);
+                });
+        });
+    }
+
+    /// Block until `fd` reports a hang-up. Returns false if polling itself fails.
+    /// macOS reports POLLHUP on a terminal only when POLLIN is requested, so
+    /// pending keystrokes also wake the thread; it then waits for the TUI to
+    /// consume them instead of spinning.
+    pub(super) fn wait_for_hangup(fd: libc::c_int) -> bool {
+        loop {
+            let mut pollfd = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+            let result = unsafe { libc::poll(&mut pollfd, 1, -1) };
+            if result < 0 {
+                if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted { continue; }
+                return false;
+            }
+            if pollfd.revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 { return true; }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
 pub(super) fn read_key_action() -> KeyAction {
     loop {
-        match event::read() {
+        match read_terminal_event() {
             Ok(Event::Key(key)) => return key_action(key),
             Ok(Event::Resize(_, _)) => return KeyAction::Redraw,
             Ok(_) => continue,
@@ -615,7 +679,7 @@ fn prompt_input(prompt: &str, max_chars: usize, secret: bool) -> PromptResult {
         let mut buffer = Vec::<char>::new();
         let mut position = 0usize;
         loop {
-            let key = match event::read() {
+            let key = match read_terminal_event() {
                 Ok(Event::Key(key)) if key.kind != KeyEventKind::Release => key,
                 Ok(_) => continue,
                 Err(_) => return PromptResult::Cancelled,
@@ -2411,7 +2475,9 @@ fn show_add_account(_root: &Path, lang: Lang) {
                     token_data,
                 )?;
 
-                let _ = crate::modules::account::fetch_quota_with_retry(&mut account).await;
+                if crate::modules::automatic_quota_refresh_enabled() {
+                    let _ = crate::modules::account::fetch_quota_with_retry(&mut account).await;
+                }
                 Ok::<String, String>(account.email)
             }) {
                 Ok(email) => {
@@ -2490,7 +2556,9 @@ fn show_add_account(_root: &Path, lang: Lang) {
                     token_data,
                 )?;
 
-                let _ = crate::modules::account::fetch_quota_with_retry(&mut account).await;
+                if crate::modules::automatic_quota_refresh_enabled() {
+                    let _ = crate::modules::account::fetch_quota_with_retry(&mut account).await;
+                }
                 Ok::<String, String>(account.email)
             }) {
                 Ok(email) => {
@@ -2719,5 +2787,29 @@ mod presentation_tests {
         quota.models[0].percentage = 0;
         quota.models[0].percentage_known = Some(true);
         assert!(quota.human("fixture@example.invalid").contains("0% remaining"));
+    }
+}
+
+#[cfg(all(test, unix))]
+mod hangup_tests {
+    use super::hangup_watchdog::wait_for_hangup;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn closing_the_pty_master_is_reported_as_a_hangup() {
+        let (mut master, mut slave) = (0, 0);
+        let opened = unsafe { libc::openpty(&mut master, &mut slave, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut()) };
+        assert_eq!(opened, 0, "openpty failed");
+
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || { let _ = sender.send(wait_for_hangup(slave)); });
+        assert!(receiver.recv_timeout(Duration::from_millis(200)).is_err(), "an open terminal must not count as hung up");
+        assert_eq!(unsafe { libc::write(master, b"x".as_ptr().cast(), 1) }, 1);
+        assert!(receiver.recv_timeout(Duration::from_millis(300)).is_err(), "unread input must not count as hung up");
+
+        unsafe { libc::close(master) };
+        assert_eq!(receiver.recv_timeout(Duration::from_secs(5)), Ok(true));
+        unsafe { libc::close(slave) };
     }
 }
