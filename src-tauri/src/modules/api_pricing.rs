@@ -10,7 +10,7 @@ const AGENT_PLATFORM_PRICING_URL: &str =
     "https://platform.claude.com/docs/en/about-claude/pricing.md";
 const EXCHANGE_RATE_API_URL: &str = "https://open.er-api.com/v6/latest/USD";
 const CACHE_TTL_SECONDS: i64 = 24 * 60 * 60;
-const PARSER_REVISION: u32 = 5;
+const PARSER_REVISION: u32 = 6;
 const DEFAULT_USD_TO_CNY: f64 = 7.25;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

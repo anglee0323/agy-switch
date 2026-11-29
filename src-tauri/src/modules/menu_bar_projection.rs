@@ -58,6 +58,7 @@ pub fn identity_parts(account: &DashboardEntry, preferences: &MenuBarPreferences
     match preferences.label_style {
         MenuBarLabelStyle::LabelThenEmail if !note.is_empty() => (note.into(), account.email.clone()),
         MenuBarLabelStyle::EmailThenLabel if !note.is_empty() && note != account.email => (account.email.clone(), note.into()),
+        MenuBarLabelStyle::LabelOnly if !note.is_empty() => (note.into(), String::new()),
         _ => (account.email.clone(), String::new()),
     }
 }
@@ -165,10 +166,20 @@ pub fn open_menu_windows(snapshot: Option<&DashboardSnapshot>, ids: &[&str], pre
 
 pub fn aggregate(windows: &[[[Option<f64>; 2]; 2]], scope: MenuBarQuotaScope, period: usize, reserve: u8) -> (Option<f64>, usize, usize) {
     let families: &[usize] = match scope { MenuBarQuotaScope::All => &[0, 1], MenuBarQuotaScope::Gemini => &[0], MenuBarQuotaScope::Other => &[1] };
-    let covered: Vec<_> = windows.iter().filter(|row| families.iter().all(|&family| row[period][family].is_some())).collect();
-    let usable = covered.iter().filter(|row| families.iter().all(|&family| row[period][family].unwrap() > f64::from(reserve))).count();
-    let values: Vec<_> = covered.iter().flat_map(|row| families.iter().map(|&family| row[period][family].unwrap())).collect();
-    ((!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64), usable, covered.len())
+    let mut usable = 0;
+    let mut covered = 0;
+    let mut values = Vec::new();
+    for row in windows {
+        let period_vals: Vec<f64> = families.iter().filter_map(|&family| row[period][family]).collect();
+        if period_vals.is_empty() { continue; }
+        covered += 1;
+        values.extend_from_slice(&period_vals);
+        let all_vals: Vec<f64> = (0..2).flat_map(|p| families.iter().filter_map(move |&family| row[p][family])).collect();
+        if all_vals.iter().all(|&value| value > f64::from(reserve)) {
+            usable += 1;
+        }
+    }
+    ((!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64), usable, covered)
 }
 
 pub fn percent(value: Option<f64>) -> String {
@@ -353,6 +364,12 @@ mod tests {
         assert_eq!(identity_parts(&account, &preferences), ("Account one".into(), account.email.clone()));
         preferences.label_style = MenuBarLabelStyle::EmailOnly;
         assert_eq!(identity_parts(&account, &preferences), (account.email.clone(), String::new()));
+        preferences.label_style = MenuBarLabelStyle::LabelOnly;
+        assert_eq!(identity_parts(&account, &preferences), ("Account one".into(), String::new()));
+        account.custom_label = Some("   ".into());
+        assert_eq!(identity_parts(&account, &preferences), (account.email.clone(), String::new()));
+        account.custom_label = None;
+        assert_eq!(identity_parts(&account, &preferences), (account.email.clone(), String::new()));
     }
     #[test] fn families_and_windows_never_borrow_missing_data() {
         let mut account = account();
@@ -389,9 +406,17 @@ mod tests {
     }
     #[test] fn aggregation_keeps_known_zero_and_counts_availability_separately() {
         let windows = [[[Some(100.0), Some(50.0)], [Some(0.0), Some(50.0)]], [[None, Some(50.0)], [Some(100.0), Some(100.0)]]];
-        assert_eq!(aggregate(&windows, MenuBarQuotaScope::All, 0, 10), (Some(75.0), 1, 1));
+        let (all_remaining, all_usable, all_covered) = aggregate(&windows, MenuBarQuotaScope::All, 0, 10);
+        assert!((all_remaining.unwrap() - (200.0 / 3.0)).abs() < 1e-9);
+        assert_eq!((all_usable, all_covered), (1, 2));
         assert_eq!(aggregate(&windows, MenuBarQuotaScope::Gemini, 1, 10), (Some(50.0), 1, 2));
         assert_eq!(aggregate(&windows, MenuBarQuotaScope::Other, 0, 10), (Some(50.0), 2, 2));
+        let cross_exhausted = [[[Some(0.0), None], [Some(52.0), None]], [[Some(86.0), None], [Some(1.0), None]]];
+        assert_eq!(aggregate(&cross_exhausted, MenuBarQuotaScope::Gemini, 0, 10), (Some(43.0), 0, 2));
+        assert_eq!(aggregate(&cross_exhausted, MenuBarQuotaScope::Gemini, 1, 10), (Some(26.5), 0, 2));
+        let gemini_only = [[[Some(31.0), None], [Some(60.0), None]]];
+        assert_eq!(aggregate(&gemini_only, MenuBarQuotaScope::All, 0, 10), (Some(31.0), 1, 1));
+        assert_eq!(aggregate(&gemini_only, MenuBarQuotaScope::All, 1, 10), (Some(60.0), 1, 1));
         assert_eq!(percent(Some(0.02)), "0%"); assert_eq!(percent(Some(99.6)), "100%"); assert_eq!(percent(None), "—");
     }
     #[test] fn open_menu_recovers_from_stale_cache_without_reopening_or_reordering() {

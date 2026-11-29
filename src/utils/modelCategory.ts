@@ -110,6 +110,9 @@ export function getCanonicalModelKey(rawId: string): string {
     if (id.startsWith('gemini-4-argon')) {
         return 'gemini-4-argon';
     }
+    if (id.startsWith('gemini-4-neon')) {
+        return 'gemini-4-neon';
+    }
     if (id.startsWith('gemini-4-hydrogen')) {
         return 'gemini-4-hydrogen';
     }

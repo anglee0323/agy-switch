@@ -494,13 +494,15 @@ export function getModelSortWeight(modelId: string): number {
         weight += 30;
     }
 
-    // 4. Gemini 4 家族内排序：Orchestrator、Carbon、Argon、Hydrogen
+    // 4. Gemini 4 家族内排序：Orchestrator、Carbon、Argon、Neon、Hydrogen
     if (id.includes('orchestrator')) {
         weight += 50;
     } else if (id.includes('carbon')) {
         weight += 100;
     } else if (id.includes('argon')) {
         weight += 150;
+    } else if (id.includes('neon')) {
+        weight += 175;
     } else if (id.includes('hydrogen')) {
         weight += 200;
     }
