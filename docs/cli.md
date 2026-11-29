@@ -33,7 +33,7 @@ Policy editing, ordering and update checks described below are available from **
 agy-switch                      # interactive dashboard on all three platforms
 agy-switch stats                # local usage and cached-price estimates
 agy-switch stats --json
-agy-switch refresh              # refresh all saved accounts over the network
+agy-switch refresh              # refresh all saved accounts over the network (explicit; see note below)
 agy-switch refresh user@example.com
 agy-switch accounts list
 agy-switch current --json
@@ -61,6 +61,7 @@ agy-switch experiments run             # keep App translation active in foregrou
 - `accounts list`, `current`, and `quota` only read local files. They do not initialize the GUI, refresh tokens, query Google, create directories/logs, or repair corrupt indexes
 - `current` is agy-switch's recorded selection, not a live check of the APP keyring or `agy` session. Changes made outside agy-switch can make it stale
 - `quota` reports cached data and `last_updated` (Unix seconds). Use `agy-switch refresh` when fresh quota is needed. A cache can be stale even when the command succeeds
+- `refresh` calls Antigravity's internal quota APIs. Google has said that third-party calls to these APIs can get an account suspended, so refresh only when needed. Adding or importing an account in the TUI queries its quota only while automatic quota refresh is on (off by default since 4.10.19)
 - `--json` may appear before or after a command. Success goes to stdout; errors go to stderr. All JSON has `schema_version: 1`
 - Output uses an explicit field allow-list: no access/refresh/ID tokens, raw OAuth responses, validation URLs, or stored error strings. Treat emails, account IDs, names and quota as personal data when sharing output
 - `ABV_DATA_DIR` selects the account-data directory, matching the GUI. If unset, it is `~/.antigravity_tools`. Set it identically for GUI and CLI if you use a custom directory

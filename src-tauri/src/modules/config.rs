@@ -19,6 +19,8 @@ fn lock_config() -> Result<MutexGuard<'static, ()>, String> {
 
 // These helpers are called only while CONFIG_LOCK is held. Missing files are
 // distinct from unreadable or malformed files, which must never be overwritten.
+// Every reader applies the one-time quota opt-in change in memory, so reads stay
+// read-only and the next writer persists it.
 fn read_config_unlocked(path: &Path) -> Result<Option<AppConfig>, String> {
     let content = match fs::read_to_string(path) {
         Ok(content) => content,
@@ -28,6 +30,7 @@ fn read_config_unlocked(path: &Path) -> Result<Option<AppConfig>, String> {
     serde_json::from_str(&content)
         .map(|mut config: AppConfig| {
             config.dashboard.normalize();
+            config.migrate_quota_refresh_opt_in();
             Some(config)
         })
         .map_err(|error| format!("failed_to_parse_config_file: {error}"))
@@ -61,7 +64,19 @@ fn save_config_at(path: &Path, config: &AppConfig) -> Result<(), String> {
     next.desktop = current.desktop;
     next.menu_bar = current.menu_bar;
     next.dashboard = current.dashboard;
+    next.quota_refresh_notice = current.quota_refresh_notice;
     write_config_unlocked(path, &next)
+}
+
+fn resolve_quota_refresh_notice_at(path: &Path, enable_auto_refresh: bool) -> Result<AppConfig, String> {
+    let _guard = lock_config()?;
+    let mut config = read_config_unlocked(path)?.unwrap_or_default();
+    config.quota_refresh_notice.pending = false;
+    if enable_auto_refresh {
+        config.auto_refresh = true;
+    }
+    write_config_unlocked(path, &config)?;
+    Ok(config)
 }
 
 fn set_desktop_preferences_at(path: &Path, preferences: &DesktopPreferences) -> Result<(), String> {
@@ -87,6 +102,16 @@ pub fn save_app_config(config: &AppConfig) -> Result<(), String> {
 /// another window while the OS operation was in progress.
 pub fn set_saved_desktop_preferences(preferences: &DesktopPreferences) -> Result<(), String> {
     set_desktop_preferences_at(&get_data_dir()?.join(CONFIG_FILE), preferences)
+}
+
+/// Close the one-time quota notice, optionally restoring automatic refresh.
+pub fn resolve_quota_refresh_notice(enable_auto_refresh: bool) -> Result<AppConfig, String> {
+    resolve_quota_refresh_notice_at(&get_data_dir()?.join(CONFIG_FILE), enable_auto_refresh)
+}
+
+/// Whether background quota queries may run. An unreadable configuration counts as off.
+pub fn automatic_quota_refresh_enabled() -> bool {
+    load_app_config().is_ok_and(|config| config.auto_refresh)
 }
 
 pub fn set_menu_bar_preferences(
@@ -388,5 +413,61 @@ mod tests {
         assert!(!actual.desktop.hide_dock_icon);
         assert!(!actual.desktop.start_minimized);
         assert_eq!(actual.theme, "dark");
+    }
+
+    #[test]
+    fn new_installs_start_with_automatic_quota_queries_off_and_no_notice() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(CONFIG_FILE);
+        let config = load_config_at(&path).unwrap();
+        assert!(!config.auto_refresh);
+        assert!(config.quota_refresh_notice.migrated && !config.quota_refresh_notice.pending);
+        assert!(!load_config_at(&path).unwrap().quota_refresh_notice.pending);
+    }
+
+    #[test]
+    fn earlier_configurations_turn_automatic_quota_queries_off_once_with_a_notice() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(CONFIG_FILE);
+        fs::write(&path, r#"{"theme":"dark","auto_refresh":true,"refresh_interval":10}"#).unwrap();
+
+        let config = load_config_at(&path).unwrap();
+        assert!(!config.auto_refresh);
+        assert_eq!(config.refresh_interval, 10);
+        assert_eq!(config.theme, "dark");
+        assert!(config.quota_refresh_notice.pending && config.quota_refresh_notice.previously_enabled);
+        // Reads stay read-only; every reader, including the CLI, sees the same result.
+        assert_eq!(fs::read_to_string(&path).unwrap(), r#"{"theme":"dark","auto_refresh":true,"refresh_interval":10}"#);
+        assert!(!load_config_at(&path).unwrap().auto_refresh);
+
+        // A stale settings snapshot cannot bring the notice back or dismiss it.
+        let mut stale = config.clone();
+        stale.quota_refresh_notice.pending = false;
+        save_config_at(&path, &stale).unwrap();
+        assert!(load_config_at(&path).unwrap().quota_refresh_notice.pending);
+
+        // Another writer persists the change without closing the notice.
+        set_desktop_preferences_at(&path, &config.desktop).unwrap();
+        let on_disk: AppConfig = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(!on_disk.auto_refresh && on_disk.quota_refresh_notice.migrated && on_disk.quota_refresh_notice.pending);
+
+        let restored = resolve_quota_refresh_notice_at(&path, true).unwrap();
+        assert!(restored.auto_refresh && !restored.quota_refresh_notice.pending);
+        // Choices made after the notice persist and are never migrated again.
+        let reloaded = load_config_at(&path).unwrap();
+        assert!(reloaded.auto_refresh && !reloaded.quota_refresh_notice.pending);
+        save_config_at(&path, &AppConfig { auto_refresh: false, ..reloaded.clone() }).unwrap();
+        assert!(!load_config_at(&path).unwrap().auto_refresh);
+    }
+
+    #[test]
+    fn notice_for_users_who_already_had_automatic_queries_off_keeps_them_off() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(CONFIG_FILE);
+        fs::write(&path, r#"{"auto_refresh":false}"#).unwrap();
+        let config = load_config_at(&path).unwrap();
+        assert!(config.quota_refresh_notice.pending && !config.quota_refresh_notice.previously_enabled);
+        let closed = resolve_quota_refresh_notice_at(&path, false).unwrap();
+        assert!(!closed.auto_refresh && !closed.quota_refresh_notice.pending);
     }
 }

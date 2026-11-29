@@ -28,6 +28,19 @@ Authentication (`disabled`, `verification_required`, `not_verified`, `unknown`),
 
 ## Background quota freshness
 
+Automatic quota queries are opt-in (`auto_refresh`, default off) because Google has
+said that third-party calls to Antigravity's internal quota APIs can get an account
+suspended. The same setting gates every query the user did not request: the
+scheduled full-account round, the initial query after adding, importing or signing
+in to an account, the query after account synchronization observes a new current
+account, and low-quota switching monitoring. Explicit refreshes in the GUI, menu,
+TUI and CLI, and the low-quota "Check now" action, still query. A configuration
+saved before 4.10.19 has `auto_refresh` turned off once and `quota_refresh_notice`
+set pending; readers apply this in memory, so read-only commands never rewrite the
+file, and the next writer persists it. The desktop app explains the change once and
+offers to restore automatic refresh; `resolve_quota_refresh_notice` is the only
+writer of the notice state, and ordinary settings saves keep the disk value.
+
 Automatic full-account quota refresh runs on the native Rust runtime, independently
 of main-window visibility or WebView timers. Hidden WebKit pages can throttle or
 suspend JavaScript work ([WebKit power behavior](https://webkit.org/blog/8970/how-web-content-can-affect-power-usage/));

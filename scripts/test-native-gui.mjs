@@ -59,7 +59,7 @@ function fixture(pricingHome) {
     }));
     json(join(data, 'accounts.json'), { version: '2.0', current_account_id: null, current_target_ide: null, accounts: accounts.map(({ token, quota, ...a }) => a) });
     for (const account of accounts) json(join(data, 'accounts', `${account.id}.json`), account);
-    json(join(data, 'gui_config.json'), { language: 'en', theme: 'light', auto_refresh: false, refresh_interval: 15, auto_sync: false, sync_interval: 5, quota_protection: { enabled: false, threshold_percentage: 10, monitored_models: [] }, pinned_quota_models: { models: [] } });
+    json(join(data, 'gui_config.json'), { language: 'en', theme: 'light', auto_refresh: false, refresh_interval: 15, auto_sync: false, sync_interval: 5, quota_protection: { enabled: false, threshold_percentage: 10, monitored_models: [] }, pinned_quota_models: { models: [] }, quota_refresh_notice: { migrated: true, pending: false, previously_enabled: false } });
     json(join(data, 'auto_switch.json'), { enabled: false, mode: 'wait', reserve_percentage: 10, candidate_min_percentage: 30, monitored_model: '', candidate_account_ids: [], target: 'app' });
     json(join(pricingHome, '.antigravity_tools/api_pricing.json'), { parser_revision: parserRevision, prices: [{ model: 'gemini-test', input: 0, output: 0, cached: 0 }], fetched_at: now, stale: false, source: 'Synthetic local acceptance data, not real pricing', warning: null });
     for (const path of ['accounts.json', 'accounts/fixture-1.json', 'accounts/fixture-2.json', 'auto_switch.json']) originals.set(path, readFileSync(join(data, path), 'utf8'));

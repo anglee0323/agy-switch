@@ -2475,7 +2475,9 @@ fn show_add_account(_root: &Path, lang: Lang) {
                     token_data,
                 )?;
 
-                let _ = crate::modules::account::fetch_quota_with_retry(&mut account).await;
+                if crate::modules::automatic_quota_refresh_enabled() {
+                    let _ = crate::modules::account::fetch_quota_with_retry(&mut account).await;
+                }
                 Ok::<String, String>(account.email)
             }) {
                 Ok(email) => {
@@ -2554,7 +2556,9 @@ fn show_add_account(_root: &Path, lang: Lang) {
                     token_data,
                 )?;
 
-                let _ = crate::modules::account::fetch_quota_with_retry(&mut account).await;
+                if crate::modules::automatic_quota_refresh_enabled() {
+                    let _ = crate::modules::account::fetch_quota_with_retry(&mut account).await;
+                }
                 Ok::<String, String>(account.email)
             }) {
                 Ok(email) => {

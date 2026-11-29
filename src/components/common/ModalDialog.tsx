@@ -15,6 +15,8 @@ interface ModalDialogProps {
     confirmText?: string;
     cancelText?: string;
     isDestructive?: boolean;
+    /** Clicking outside cancels by default; set false when cancel is a real choice. */
+    dismissOnBackdrop?: boolean;
 }
 
 export default function ModalDialog({
@@ -27,7 +29,8 @@ export default function ModalDialog({
     onCancel,
     confirmText,
     cancelText,
-    isDestructive = false
+    isDestructive = false,
+    dismissOnBackdrop = true
 }: ModalDialogProps) {
     const { t } = useTranslation();
     const finalConfirmText = confirmText || t('common.confirm');
@@ -102,7 +105,7 @@ export default function ModalDialog({
                     </div>
                 </div>
             </div>
-            <div className="modal-backdrop bg-black/40 backdrop-blur-sm fixed inset-0 z-[-1]" onClick={showCancel ? onCancel : undefined}></div>
+            <div className="modal-backdrop bg-black/40 backdrop-blur-sm fixed inset-0 z-[-1]" onClick={showCancel && dismissOnBackdrop ? onCancel : undefined}></div>
         </div>,
         document.body
     );
