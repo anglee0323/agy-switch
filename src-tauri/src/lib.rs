@@ -319,6 +319,7 @@ pub fn run() {
             commands::get_current_account,
             commands::fetch_account_quota,
             commands::refresh_all_quotas,
+            commands::resolve_quota_refresh_notice,
             commands::load_config,
             commands::save_config,
             commands::prepare_oauth_url,
