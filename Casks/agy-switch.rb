@@ -1,9 +1,9 @@
 # Generated from a release archive; do not replace SHA-256 with :no_check.
 cask "agy-switch" do
-  version "4.10.18"
-  sha256 "caf09b1f5c6c9d5c0da352bf2f4e3f384690a994e37ebf7be5c3e6d208665a56"
+  version "4.10.19"
+  sha256 "9711ea9c67911d860e4e6fdc122592221e345185d0c71a7e287a539385b7a246"
 
-  url "https://github.com/anglee0323/agy-switch/releases/download/v4.10.18/agy-switch-4.10.18-macos-arm64.zip"
+  url "https://github.com/anglee0323/agy-switch/releases/download/v4.10.19/agy-switch-4.10.19-macos-arm64.zip"
   name "AntiGravity Switch"
   desc "Antigravity account manager, local usage dashboard and agy-switch CLI"
   homepage "https://github.com/anglee0323/agy-switch"
