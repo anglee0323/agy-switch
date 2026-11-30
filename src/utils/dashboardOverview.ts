@@ -8,15 +8,18 @@ export function dashboardOverview(snapshot: DashboardSnapshot, preferences: Menu
     const families: QuotaFamily[] = preferences.quota_scope === 'all' ? ['gemini', 'other'] : [preferences.quota_scope];
     const threshold = Number.isFinite(reserve) && reserve >= 1 && reserve <= 99 ? reserve : 10;
     const views = snapshot.accounts.map(account => menuBarAccount(account, now, staleMinutes));
-    let available = 0, unavailable = 0;
+    let available = 0, lowQuota = 0, unavailable = 0;
     for (const view of views) {
         if (view.account.read_status !== 'loaded') continue;
         const values = (['5h', 'weekly'] as const).flatMap(window => families.map(family => view.windows[window][family].remaining));
-        if (!view.switchable || values.some(value => value !== null && value <= threshold)) unavailable++;
+        // Low quota is still a working account, so it is shown apart from disabled or
+        // restricted ones. Available still needs every selected family in both windows.
+        if (!view.switchable) unavailable++;
+        else if (values.some(value => value !== null && value <= threshold)) lowQuota++;
         else if (values.every(value => value !== null && value > threshold)) available++;
     }
     const total = snapshot.indexed_total;
-    const accounts = { total, available, unavailable, unknown: Math.max(0, total - available - unavailable) };
+    const accounts = { total, available, lowQuota, unavailable, unknown: Math.max(0, total - available - lowQuota - unavailable) };
     const visible = views.filter(view => !(preferences.hide_unavailable ?? DEFAULT_MENU_BAR_PREFERENCES.hide_unavailable) || view.switchable);
     const windows = Object.fromEntries((['5h', 'weekly'] as const).map(window => {
         const summary = aggregateMenuBar(visible, preferences.quota_scope, window, threshold);

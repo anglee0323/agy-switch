@@ -597,7 +597,8 @@ function Dashboard() {
             value={overview?.accounts.total ?? 0}
             displayValue={overview ? formatTokens(overview.accounts.total, locale) : '—'}
             unit={overview ? t('local_dashboard.accounts_unit') : undefined}
-            detail={overview ? t('local_dashboard.account_status_detail', overview.accounts) : overviewUnavailable}
+            // Wrap only between counts so a label never splits from its number.
+            detail={overview ? <span>{t('local_dashboard.account_status_detail', overview.accounts).split(/(?<=[，,])\s*/).map((part, index, parts) => <Fragment key={index}><span className="whitespace-nowrap">{part}</span>{index < parts.length - 1 && part.endsWith(',') ? ' ' : ''}</Fragment>)}</span> : overviewUnavailable}
             hint={t('local_dashboard.account_status_hint', { scope: quotaScope, threshold: overview?.threshold ?? 10 })}
             color="bg-teal-50 text-teal-600 dark:bg-teal-900/20 dark:text-teal-300"
             icon={Users}
