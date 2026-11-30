@@ -37,9 +37,9 @@ test('ten-card catalog retains explicit five-card order, empty selection and ded
     assert.equal(dashboardCards(undefined).length, 10);
     for (const count of [5, 6, 7, 8, 9, 10]) assert.match(dashboardGridClass(count), /lg:grid-cols-5/);
 });
-test('account status covers known usable, disabled, exhausted and unknown accounts', () => {
+test('account status separates low quota from disabled or restricted accounts', () => {
     const result = project(makeDashboardSnapshot(now));
-    assert.deepEqual(result.accounts, { total: 5, available: 2, unavailable: 2, unknown: 1 });
+    assert.deepEqual(result.accounts, { total: 5, available: 2, lowQuota: 1, unavailable: 1, unknown: 1 });
 });
 test('used percentages are complements of the same menu mean, including observed zero', () => {
     const result = project(makeDashboardSnapshot(now));
@@ -51,24 +51,34 @@ test('used percentages are complements of the same menu mean, including observed
 test('scope and reserve affect readiness without changing the quota mean', () => {
     const snapshot = makeDashboardSnapshot(now);
     assert.equal(project(snapshot, { quota_scope: 'gemini' }).windows['5h'].used, 40);
-    assert.deepEqual(project(snapshot, {}, now, 30).accounts, { total: 5, available: 1, unavailable: 3, unknown: 1 });
+    assert.deepEqual(project(snapshot, {}, now, 30).accounts, { total: 5, available: 1, lowQuota: 2, unavailable: 1, unknown: 1 });
     assert.equal(project(snapshot, { quota_scope: 'gemini' }, now, 30).accounts.available, 2);
     assert.deepEqual(project(snapshot, {}, now, NaN).accounts, project(snapshot).accounts);
 });
-test('missing windows and unreadable/protected accounts stay unknown; known low still unavailable', () => {
+test('missing windows and unreadable/protected accounts stay unknown; known low counts as low', () => {
     const snapshot = makeDashboardSnapshot(now);
     snapshot.accounts[0].quota.groups.forEach(group => group.buckets = group.buckets.filter(bucket => bucket.window === 'weekly'));
     snapshot.accounts[1].protected_models = ['gemini']; snapshot.accounts[2].read_status = 'failed';
-    assert.deepEqual(project(snapshot).accounts, { total: 5, available: 0, unavailable: 1, unknown: 4 });
+    assert.deepEqual(project(snapshot).accounts, { total: 5, available: 0, lowQuota: 1, unavailable: 0, unknown: 4 });
     snapshot.accounts[0].quota.groups[0].buckets[0].remaining_fraction = 0;
-    assert.equal(project(snapshot).accounts.unavailable, 2);
+    assert.equal(project(snapshot).accounts.lowQuota, 2);
+    assert.equal(project(snapshot).accounts.unavailable, 0);
+});
+test('a partial summary that omits a selected family stays unknown, not available', () => {
+    const snapshot = makeDashboardSnapshot(now); snapshot.accounts = [snapshot.accounts[0]]; snapshot.indexed_total = 1;
+    const healthy = project(snapshot).accounts;
+    assert.equal(healthy.available + healthy.lowQuota, 1);
+    // Keep only the Gemini group, as a Gemini-only HTTP 200 summary would.
+    snapshot.accounts[0].quota.groups = snapshot.accounts[0].quota.groups.filter(group => !/claude|gpt|3p/i.test(group.display_name + group.buckets.map(bucket => bucket.bucket_id).join(' ')));
+    assert.deepEqual(project(snapshot).accounts, { total: 1, available: 0, lowQuota: 0, unavailable: 0, unknown: 1 });
+    assert.equal(project(snapshot, { quota_scope: 'gemini' }).accounts.unknown, 0);
 });
 test('missing all data is unknown, while an empty snapshot reports an accurate zero count', () => {
     const snapshot = makeDashboardSnapshot(now); snapshot.accounts.forEach(account => { account.quota.last_updated -= 3600; account.disabled = false; });
     const result = project(snapshot);
     assert.equal(result.accounts.unknown, 5); assert.equal(result.windows['5h'].used, null);
     snapshot.accounts = []; snapshot.indexed_total = 0;
-    assert.deepEqual(project(snapshot).accounts, { total: 0, available: 0, unavailable: 0, unknown: 0 });
+    assert.deepEqual(project(snapshot).accounts, { total: 0, available: 0, lowQuota: 0, unavailable: 0, unknown: 0 });
 });
 test('ambiguous buckets and invalid future observations cannot report usable quota', () => {
     const snapshot = makeDashboardSnapshot(now); snapshot.accounts = [snapshot.accounts[0]]; snapshot.indexed_total = 1;

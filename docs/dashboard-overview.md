@@ -34,11 +34,13 @@ not change these observations.
 
 **Account status** counts every indexed account. Available requires fresh,
 unambiguous observations for both 5-hour and weekly windows of all families in
-the menu's quota scope, with every value above the reserve threshold. Disabled
-or restricted accounts, or any known window at or below reserve, are unavailable.
-Missing, unreadable, stale, protected or incomplete observations remain unknown
-unless an explicit restriction or a known low window already establishes
-unavailability. These are quota readiness counts, not live login verification.
+the menu's quota scope, with every value above the reserve threshold. Accounts
+with any known window at or below reserve are low; disabled, restricted or
+validation-blocked accounts are unavailable. Missing, unreadable, stale,
+protected or incomplete observations, including a summary that omits a selected
+family, remain unknown unless an explicit restriction or a known low window
+already classifies the account. These are quota readiness counts, not live
+login verification.
 
 **Aggregate quota** reuses the menu's projection, selected family scope,
 visibility preference, freshness interval and equal-weight account/family mean.
