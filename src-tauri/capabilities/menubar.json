@@ -2,6 +2,25 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "menubar",
   "description": "Read events for the quick dashboard; window and account actions use bounded Rust commands",
-  "windows": ["menubar"],
-  "permissions": ["core:event:default", "core:window:allow-set-background-color"]
+  "windows": [
+    "menubar"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-set-background-color",
+    "allow-get-menu-bar-appearance",
+    "allow-get-menu-bar-snapshot",
+    "allow-get-menu-bar-usage",
+    "allow-hide-menu-bar-dashboard",
+    "allow-open-app-page",
+    "allow-open-project-page",
+    "allow-quit-app",
+    "allow-refresh-all-quotas",
+    "allow-switch-account",
+    "allow-get-auto-switch-status",
+    "allow-get-auto-switch-config",
+    "allow-cancel-auto-switch",
+    "allow-check-auto-switch-now",
+    "allow-set-window-theme"
+  ]
 }
