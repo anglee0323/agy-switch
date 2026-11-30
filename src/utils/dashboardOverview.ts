@@ -12,10 +12,11 @@ export function dashboardOverview(snapshot: DashboardSnapshot, preferences: Menu
     for (const view of views) {
         if (view.account.read_status !== 'loaded') continue;
         if (!view.switchable) { unavailable++; continue; }
-        const values = (['5h', 'weekly'] as const).flatMap(window => families.map(family => view.windows[window][family].remaining));
-        const known = values.filter((value): value is number => value !== null);
+        const valuesByWindow = (['5h', 'weekly'] as const).map(window =>
+            families.map(family => view.windows[window][family].remaining).filter((value): value is number => value !== null));
+        const known = valuesByWindow.flat();
         if (known.some(value => value <= threshold)) lowQuota++;
-        else if (known.length > 0) available++;
+        else if (valuesByWindow.every(windowValues => windowValues.length > 0)) available++;
     }
     const total = snapshot.indexed_total;
     const accounts = { total, available, lowQuota, unavailable, unknown: Math.max(0, total - available - lowQuota - unavailable) };
