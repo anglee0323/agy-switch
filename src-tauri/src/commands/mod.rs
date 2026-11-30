@@ -399,9 +399,8 @@ pub async fn cancel_oauth_login() -> Result<(), String> {
 
 /// 手动提交 OAuth Code (用于远程环境无法自动回调时)
 #[tauri::command]
-pub async fn submit_oauth_code(code: String, state: Option<String>) -> Result<(), String> {
-    modules::logger::log_info("收到手动提交 OAuth Code 请求");
-    modules::oauth_server::submit_oauth_code(code, state).await
+pub fn submit_oauth_code(callback_url: String) -> Result<(), String> {
+    modules::oauth_server::submit_oauth_callback(&callback_url)
 }
 
 #[tauri::command]
