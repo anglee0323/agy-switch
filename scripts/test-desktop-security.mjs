@@ -23,10 +23,18 @@ test('quick dashboard is limited to the commands needed for tray interactions', 
   assert.deepEqual(tray.permissions.filter(name => name.startsWith('allow-')).sort(), [
     'allow-cancel-auto-switch', 'allow-check-auto-switch-now', 'allow-get-auto-switch-config',
     'allow-get-auto-switch-status', 'allow-get-menu-bar-appearance', 'allow-get-menu-bar-snapshot',
-    'allow-get-menu-bar-usage', 'allow-hide-menu-bar-dashboard', 'allow-open-app-page',
+    'allow-get-menu-bar-usage', 'allow-hide-menu-bar-dashboard', 'allow-load-config', 'allow-open-app-page',
     'allow-open-project-page', 'allow-quit-app', 'allow-refresh-all-quotas', 'allow-set-window-theme',
     'allow-switch-account',
   ]);
+});
+
+test('the quick dashboard can read the saved language and refresh interval', () => {
+  // App.tsx loads the configuration for every window, and MenuBarDashboard reads its
+  // language and refresh interval; a denied load_config would silently fall back to defaults.
+  assert.match(read('src/App.tsx'), /loadConfig\(\);/);
+  assert.match(read('src/pages/MenuBarDashboard.tsx'), /useConfigStore/);
+  assert.ok(JSON.parse(read('src-tauri/capabilities/menubar.json')).permissions.includes('allow-load-config'));
 });
 
 test('the startup theme is compatible with a policy that restricts inline scripts', () => {
