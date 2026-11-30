@@ -246,6 +246,8 @@
         "manual_hint": "Browser could not reach the app? Paste the complete callback URL from the address bar.",
         "manual_placeholder": "Paste the complete callback URL",
         "error_no_flow": "Please click 'Start OAuth' first",
+        "error_invalid_callback": "Paste the complete callback URL from this authorization.",
+        "error_flow_not_waiting": "This authorization has already finished. Start a new one.",
         "web_hint": "Google login page will open in a new window",
         "error_no_url": "Could not obtain OAuth URL",
         "popup_blocked": "Popup blocked",

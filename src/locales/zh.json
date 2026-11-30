@@ -246,6 +246,8 @@
         "manual_hint": "浏览器未能跳回应用？请粘贴地址栏里的完整回调链接。",
         "manual_placeholder": "粘贴完整回调链接",
         "error_no_flow": "请先点击“开始 OAuth 授权”",
+        "error_invalid_callback": "请粘贴本次授权的完整回调链接",
+        "error_flow_not_waiting": "本次授权已完成或已结束，请重新开始授权",
         "web_hint": "将在新窗口中打开 Google 登录页",
         "error_no_url": "无法获取 OAuth URL",
         "popup_blocked": "弹窗被拦截，请允许弹出窗口",

@@ -366,11 +366,12 @@ pub fn submit_oauth_callback(callback_url: &str) -> Result<(), String> {
         .ok_or("No active OAuth flow found")?;
     let result = manual_callback_result(callback_url, &flow.redirect_uri, &flow.state)?;
     flow.code_tx.try_send(result)
-        .map_err(|_| "OAuth flow already completed or is no longer waiting for a callback".into())
+        .map_err(|_| "oauth_flow_not_waiting".into())
 }
 
 fn manual_callback_result(callback: &str, redirect: &str, state: &str) -> Result<Result<String, String>, String> {
-    const INVALID_CALLBACK: &str = "Paste the complete callback URL for the current authorization.";
+    // A stable identifier; the dialog shows the localized instruction.
+    const INVALID_CALLBACK: &str = "oauth_invalid_callback";
     if callback.len() > 8192 { return Err(INVALID_CALLBACK.into()); }
     let url = Url::parse(callback).map_err(|_| INVALID_CALLBACK)?;
     let expected = Url::parse(redirect).map_err(|_| INVALID_CALLBACK)?;

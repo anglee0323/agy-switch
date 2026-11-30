@@ -393,6 +393,12 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
             if (errStr.includes("No active OAuth flow")) {
                 setMessage(t('accounts.add.oauth.error_no_flow'));
                 setStatus('error');
+            } else if (errStr.includes('oauth_invalid_callback')) {
+                setMessage(t('accounts.add.oauth.error_invalid_callback'));
+                setStatus('error');
+            } else if (errStr.includes('oauth_flow_not_waiting')) {
+                setMessage(t('accounts.add.oauth.error_flow_not_waiting'));
+                setStatus('error');
             } else {
                 setMessage(`${t('common.error')}: ${errStr}`);
                 setStatus('error');
