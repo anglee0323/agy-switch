@@ -12,6 +12,7 @@
     "allow-get-menu-bar-snapshot",
     "allow-get-menu-bar-usage",
     "allow-hide-menu-bar-dashboard",
+    "allow-load-config",
     "allow-open-app-page",
     "allow-open-project-page",
     "allow-quit-app",
