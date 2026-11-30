@@ -60,6 +60,17 @@ Use the relevant rows, not the whole table for every small patch.
 | Instructions or documentation | `AGENTS.md`, maintainer guides or affected user guides | Verify referenced paths/commands and rendered screenshot layout; no version bump or release solely for these changes |
 | Removing legacy code | Active Rust/TS consumers, registered commands, migration entry points and platform-only modules | Confirm the replacement path still supports saved data; run frontend build, Rust checks/tests and relevant CLI/platform checks |
 
+## IPC command boundaries
+
+Update the app command manifest (`src-tauri/build.rs` `COMMANDS`) and the window
+capabilities in `src-tauri/capabilities/` together when adding, renaming or
+removing an IPC command. Every registered command needs its
+`allow-<kebab-name>` permission in the capability of each window that invokes
+it, and the quick dashboard keeps the narrow list its components actually call.
+`node --test scripts/test-desktop-security.mjs` asserts that the manifest, the
+registrations, the granted permissions and the inline-script-free CSP stay in
+sync.
+
 ## Continuous integration
 
 The `Build` workflow is split into parallel jobs so wall time follows the slowest job rather than the sum:
