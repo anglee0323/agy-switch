@@ -9,6 +9,8 @@ const GEMINI_PRICING_URL: &str = "https://aistudio.google.com/docs/pricing.md.tx
 const AGENT_PLATFORM_PRICING_URL: &str =
     "https://platform.claude.com/docs/en/about-claude/pricing.md";
 const EXCHANGE_RATE_API_URL: &str = "https://open.er-api.com/v6/latest/USD";
+// Same response shape; only tried when the primary request fails.
+const EXCHANGE_RATE_FALLBACK_URL: &str = "https://allratestoday.com/api/open/latest/USD";
 const CACHE_TTL_SECONDS: i64 = 24 * 60 * 60;
 const PARSER_REVISION: u32 = 5;
 const DEFAULT_USD_TO_CNY: f64 = 7.25;
@@ -196,12 +198,12 @@ pub async fn get_exchange_rate(config_rate: Option<f64>, auto_fetch: bool) -> Ex
     };
 
     match fetch_res {
-        Ok(parsed_rate) if (3.0..=20.0).contains(&parsed_rate) => {
+        Ok((parsed_rate, source)) if (3.0..=20.0).contains(&parsed_rate) => {
             let snapshot = ExchangeRateSnapshot {
                 rate: parsed_rate,
                 fetched_at: now,
                 stale: false,
-                source: "open.er-api.com 实时汇率".to_string(),
+                source: source.to_string(),
                 warning: None,
             };
             write_exchange_rate_cache(&snapshot);
@@ -242,9 +244,19 @@ pub async fn get_exchange_rate(config_rate: Option<f64>, auto_fetch: bool) -> Ex
     }
 }
 
-async fn fetch_open_exchange_rate(client: &reqwest::Client) -> Result<f64, String> {
+async fn fetch_open_exchange_rate(client: &reqwest::Client) -> Result<(f64, &'static str), String> {
+    match fetch_exchange_rate_from(client, EXCHANGE_RATE_API_URL).await {
+        Ok(rate) => Ok((rate, "open.er-api.com 实时汇率")),
+        Err(primary) => fetch_exchange_rate_from(client, EXCHANGE_RATE_FALLBACK_URL)
+            .await
+            .map(|rate| (rate, "allratestoday.com 汇率（备用源）"))
+            .map_err(|fallback| format!("{}; 备用源: {}", primary, fallback)),
+    }
+}
+
+async fn fetch_exchange_rate_from(client: &reqwest::Client, url: &str) -> Result<f64, String> {
     let response = client
-        .get(EXCHANGE_RATE_API_URL)
+        .get(url)
         .send()
         .await
         .map_err(|e| e.to_string())?;
