@@ -168,6 +168,64 @@ async fn receive_oauth_code() -> Result<(String, String, String, String), String
     Ok((result?, redirect_uri, client_key, code_verifier))
 }
 
+/// Bind the classic loopback callback on localhost. Some browsers resolve
+/// `localhost` to IPv6, so both stacks are bound to the same port when possible.
+async fn bind_loopback_callback() -> Result<(Option<TcpListener>, Option<TcpListener>, String), String> {
+    let mut ipv4_listener: Option<TcpListener> = None;
+    let mut ipv6_listener: Option<TcpListener> = None;
+    let port: u16;
+    match TcpListener::bind("[::1]:0").await {
+        Ok(l6) => {
+            port = l6
+                .local_addr()
+                .map_err(|e| format!("failed_to_get_local_port: {}", e))?
+                .port();
+            ipv6_listener = Some(l6);
+
+            match TcpListener::bind(format!("127.0.0.1:{}", port)).await {
+                Ok(l4) => ipv4_listener = Some(l4),
+                Err(e) => {
+                    crate::modules::logger::log_warn(&format!(
+                        "failed_to_bind_ipv4_callback_port_127_0_0_1:{} (will only listen on IPv6): {}",
+                        port, e
+                    ));
+                }
+            }
+        }
+        Err(_) => {
+            let l4 = TcpListener::bind("127.0.0.1:0")
+                .await
+                .map_err(|e| format!("failed_to_bind_local_port: {}", e))?;
+            port = l4
+                .local_addr()
+                .map_err(|e| format!("failed_to_get_local_port: {}", e))?
+                .port();
+            ipv4_listener = Some(l4);
+
+            match TcpListener::bind(format!("[::1]:{}", port)).await {
+                Ok(l6) => ipv6_listener = Some(l6),
+                Err(e) => {
+                    crate::modules::logger::log_warn(&format!(
+                        "failed_to_bind_ipv6_callback_port_::1:{} (will only listen on IPv4): {}",
+                        port, e
+                    ));
+                }
+            }
+        }
+    }
+
+    let has_ipv4 = ipv4_listener.is_some();
+    let has_ipv6 = ipv6_listener.is_some();
+    let redirect_uri = if has_ipv4 && has_ipv6 {
+        format!("http://localhost:{}/oauth-callback", port)
+    } else if has_ipv4 {
+        format!("http://127.0.0.1:{}/oauth-callback", port)
+    } else {
+        format!("http://[::1]:{}/oauth-callback", port)
+    };
+    Ok((ipv4_listener, ipv6_listener, redirect_uri))
+}
+
 async fn ensure_oauth_flow_prepared(
     app_handle: Option<tauri::AppHandle>,
     requested_client_key: Option<String>,
@@ -199,68 +257,11 @@ async fn ensure_oauth_flow_prepared(
 
     // The Unified client redirects to antigravity.google and accepts the pasted
     // callback URL; only the classic client binds a loopback listener.
-    let mut ipv4_listener: Option<TcpListener> = None;
-    let mut ipv6_listener: Option<TcpListener> = None;
-    let redirect_uri = match oauth::callback_mode(requested_client_key.as_deref())? {
-        oauth::OAuthCallbackMode::External(uri) => uri.to_string(),
-        oauth::OAuthCallbackMode::Loopback => {
-            // Some browsers resolve `localhost` to IPv6 (::1). To avoid "localhost refused connection",
-            // we try to listen on BOTH IPv6 and IPv4 with the same port when possible.
-            // Prefer creating one listener on an ephemeral port first, then bind the other stack to same port.
-            // If both are available -> use `http://localhost:<port>` as redirect URI.
-            // If only one is available -> use an explicit IP to force correct stack.
-            let port: u16;
-            match TcpListener::bind("[::1]:0").await {
-                Ok(l6) => {
-                    port = l6
-                        .local_addr()
-                        .map_err(|e| format!("failed_to_get_local_port: {}", e))?
-                        .port();
-                    ipv6_listener = Some(l6);
-
-                    match TcpListener::bind(format!("127.0.0.1:{}", port)).await {
-                        Ok(l4) => ipv4_listener = Some(l4),
-                        Err(e) => {
-                            crate::modules::logger::log_warn(&format!(
-                                "failed_to_bind_ipv4_callback_port_127_0_0_1:{} (will only listen on IPv6): {}",
-                                port, e
-                            ));
-                        }
-                    }
-                }
-                Err(_) => {
-                    let l4 = TcpListener::bind("127.0.0.1:0")
-                        .await
-                        .map_err(|e| format!("failed_to_bind_local_port: {}", e))?;
-                    port = l4
-                        .local_addr()
-                        .map_err(|e| format!("failed_to_get_local_port: {}", e))?
-                        .port();
-                    ipv4_listener = Some(l4);
-
-                    match TcpListener::bind(format!("[::1]:{}", port)).await {
-                        Ok(l6) => ipv6_listener = Some(l6),
-                        Err(e) => {
-                            crate::modules::logger::log_warn(&format!(
-                                "failed_to_bind_ipv6_callback_port_::1:{} (will only listen on IPv4): {}",
-                                port, e
-                            ));
-                        }
-                    }
-                }
-            }
-
-            let has_ipv4 = ipv4_listener.is_some();
-            let has_ipv6 = ipv6_listener.is_some();
-            if has_ipv4 && has_ipv6 {
-                format!("http://localhost:{}/oauth-callback", port)
-            } else if has_ipv4 {
-                format!("http://127.0.0.1:{}/oauth-callback", port)
-            } else {
-                format!("http://[::1]:{}/oauth-callback", port)
-            }
-        }
-    };
+    let (ipv4_listener, ipv6_listener, redirect_uri) =
+        match oauth::callback_mode(requested_client_key.as_deref())? {
+            oauth::OAuthCallbackMode::External(uri) => (None, None, uri.to_string()),
+            oauth::OAuthCallbackMode::Loopback => bind_loopback_callback().await?,
+        };
 
     let state_str = uuid::Uuid::new_v4().to_string();
     let mut verifier_bytes = [0u8; 32];

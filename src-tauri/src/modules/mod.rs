@@ -12,6 +12,7 @@ pub(crate) mod app_state_recovery;
 pub(crate) mod app_metadata_macos;
 pub mod cli_credentials;
 pub mod config;
+pub(crate) mod credential_store;
 pub mod db;
 pub mod device;
 pub mod i18n;

@@ -1,4 +1,3 @@
-use crate::modules::unified_credentials::CLIENT_KEY as UNIFIED_CLIENT_KEY;
 use serde::{Deserialize, Serialize};
 
 // Google OAuth configuration for the legacy Antigravity client. Accounts saved
@@ -7,8 +6,9 @@ const CLIENT_ID: &str = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.goo
 const CLIENT_SECRET: &str = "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";
 const LEGACY_CLIENT_KEY: &str = "antigravity_enterprise";
 
-// Antigravity 2.40+ Unified Google Session client (public PKCE flow copied
-// from the official `agy login --no-browser` authorization request).
+// Antigravity 2.40+ Unified Google Session client. The authorization request
+// matches the official `agy login --no-browser` URL.
+pub(crate) const UNIFIED_CLIENT_KEY: &str = "antigravity_unified";
 const UNIFIED_CLIENT_ID: &str = "884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com";
 const UNIFIED_CLIENT_SECRET: &str = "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";
 const UNIFIED_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/auth";
@@ -430,8 +430,8 @@ pub(crate) fn prepare_auth_url(
             url::Url::parse_with_params(AUTH_URL, &params)
         }
         OAuthClientKind::Unified => {
-            // Matches `agy login --no-browser`: PKCE public-client flow with
-            // the fixed antigravity.google callback and flexible-api scope.
+            // Matches `agy login --no-browser`: PKCE with the fixed
+            // antigravity.google callback and flexible-api scope.
             let params = vec![
                 ("access_type", "offline"),
                 ("client_id", client.client_id.as_str()),
@@ -836,11 +836,18 @@ mod tests {
 
     #[test]
     fn unified_client_uses_the_fixed_redirect_and_flexible_api_scope() {
-        let (url, key, _) =
-            prepare_auth_url("http://localhost:8080/callback", "fixture-state", "fixture-challenge", None)
-                .unwrap();
+        let (url, key, _) = prepare_auth_url(
+            "http://localhost:8080/callback",
+            "fixture-state",
+            "fixture-challenge",
+            None,
+        )
+        .unwrap();
         assert_eq!(key, UNIFIED_CLIENT_KEY);
-        assert_eq!(callback_mode(None).unwrap(), OAuthCallbackMode::External(UNIFIED_REDIRECT_URI));
+        assert_eq!(
+            callback_mode(None).unwrap(),
+            OAuthCallbackMode::External(UNIFIED_REDIRECT_URI)
+        );
         assert!(url.starts_with(UNIFIED_AUTH_URL));
         assert!(url.contains(UNIFIED_CLIENT_ID));
         assert!(url.contains("redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback"));

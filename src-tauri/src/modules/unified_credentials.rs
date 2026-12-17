@@ -15,15 +15,12 @@ use std::path::{Path, PathBuf};
 
 /// Account name inside the `gemini` service of each platform credential store.
 pub(crate) const ACCOUNT: &str = "antigravity-unified";
-/// Built-in OAuth client key for the Unified Google Session flow.
-pub(crate) const CLIENT_KEY: &str = "antigravity_unified";
 const AUTH_METHOD_FALLBACK: &str = "consumer";
-
 pub(crate) fn is_unified_token(token: &TokenData) -> bool {
     token
         .oauth_client_key
         .as_deref()
-        .is_some_and(|key| key.eq_ignore_ascii_case(CLIENT_KEY))
+        .is_some_and(|key| key.eq_ignore_ascii_case(crate::modules::oauth::UNIFIED_CLIENT_KEY))
 }
 
 pub(crate) fn session_marker(home: &Path) -> PathBuf {
