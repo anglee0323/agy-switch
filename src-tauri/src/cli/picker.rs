@@ -972,6 +972,11 @@ fn build_accounts_table_at(accounts: &[AccountView], lang: Lang, selected_idx: O
                 Lang::Zh => "\x1b[33m需验证\x1b[0m",
                 Lang::En => "\x1b[33mVerify\x1b[0m",
             }
+        } else if acc.needs_reauth {
+            match lang {
+                Lang::Zh => "\x1b[31m需重新授权\x1b[0m",
+                Lang::En => "\x1b[31mRe-auth\x1b[0m",
+            }
         } else if acc.is_current {
             match lang {
                 Lang::Zh => "\x1b[32m当前选择\x1b[0m",
@@ -1759,6 +1764,11 @@ fn show_single_account_quota(acc: &AccountView, lang: Lang) {
         match lang {
             Lang::Zh => "\x1b[33m需安全验证\x1b[0m",
             Lang::En => "\x1b[33mVerification Required\x1b[0m",
+        }
+    } else if acc.needs_reauth {
+        match lang {
+            Lang::Zh => "\x1b[31m需重新授权 (缺少 aicode 权限)\x1b[0m",
+            Lang::En => "\x1b[31mRe-authorization required (no aicode permission)\x1b[0m",
         }
     } else if acc.is_current {
         match lang {

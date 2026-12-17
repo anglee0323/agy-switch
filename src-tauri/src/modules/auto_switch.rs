@@ -421,7 +421,7 @@ fn usable(a: &Account) -> bool {
         && !a.validation_blocked
         && !a.quota.as_ref().is_some_and(|q| q.is_forbidden)
         // Antigravity would sign this account out right after the switch.
-        && a.token.has_aicode_scope() != Some(false)
+        && !a.token.needs_aicode_reauth()
 }
 fn account_remaining(a: &Account, model: &str, now: i64) -> Result<f64, &'static str> {
     if !usable(a) {

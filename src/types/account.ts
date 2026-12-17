@@ -27,6 +27,8 @@ export interface TokenData {
     email?: string;
     /** Space-separated scopes Google reported; absent until checked. */
     granted_scope?: string;
+    /** GCP ToS (enterprise) tokens are not affected by the aicode requirement. */
+    is_gcp_tos?: boolean;
 }
 
 export interface QuotaData {

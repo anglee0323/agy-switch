@@ -1577,7 +1577,7 @@ pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppR
         match oauth::fetch_token_scope(&account.token.access_token).await {
             Ok(scope) => {
                 account.token.granted_scope = Some(scope);
-                if account.token.has_aicode_scope() == Some(false) {
+                if account.token.needs_aicode_reauth() {
                     modules::logger::log_warn(&format!(
                         "Account {} token lacks the aicode scope; Antigravity will sign it out until it is re-authorized",
                         account.email
