@@ -2467,7 +2467,8 @@ fn show_add_account(_root: &Path, lang: Lang) {
                     false,
                     token_res.id_token.clone(),
                 )
-                .with_oauth_client_key(token_res.oauth_client_key.clone());
+                .with_oauth_client_key(token_res.oauth_client_key.clone())
+                .with_granted_scope(token_res.scope.clone());
 
                 let mut account = crate::modules::upsert_account(
                     user_info.email.clone(),
@@ -2548,7 +2549,8 @@ fn show_add_account(_root: &Path, lang: Lang) {
                     false,
                     token_res.id_token.clone(),
                 )
-                .with_oauth_client_key(token_res.oauth_client_key.clone());
+                .with_oauth_client_key(token_res.oauth_client_key.clone())
+                .with_granted_scope(token_res.scope.clone());
 
                 let mut account = crate::modules::upsert_account(
                     user_info.email.clone(),

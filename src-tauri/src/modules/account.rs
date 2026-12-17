@@ -1571,6 +1571,35 @@ pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppR
         upsert_account(account.email.clone(), name, token.clone()).map_err(AppError::Account)?;
     }
 
+    // Learn the token's scopes once for tokens obtained before scopes were
+    // recorded; refreshes keep them current afterwards.
+    if account.token.granted_scope.is_none() {
+        match oauth::fetch_token_scope(&account.token.access_token).await {
+            Ok(scope) => {
+                account.token.granted_scope = Some(scope);
+                if account.token.has_aicode_scope() == Some(false) {
+                    modules::logger::log_warn(&format!(
+                        "Account {} token lacks the aicode scope; Antigravity will sign it out until it is re-authorized",
+                        account.email
+                    ));
+                }
+                if let Err(e) = upsert_account(
+                    account.email.clone(),
+                    account.name.clone(),
+                    account.token.clone(),
+                ) {
+                    modules::logger::log_warn(&format!("Failed to save token scopes: {}", e));
+                }
+            }
+            Err(e) => {
+                modules::logger::log_warn(&format!(
+                    "Could not read token scopes for {}: {}",
+                    account.email, e
+                ));
+            }
+        }
+    }
+
     // 0. Supplement display name (if missing or upper step failed)
     if account.name.is_none() || account.name.as_ref().map_or(false, |n| n.trim().is_empty()) {
         modules::logger::log_info(&format!(
@@ -1675,6 +1704,9 @@ pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppR
                         .oauth_client_key
                         .clone()
                         .or_else(|| account.token.oauth_client_key.clone()),
+                )
+                .with_granted_scope(
+                    token_res.scope.clone().or_else(|| account.token.granted_scope.clone()),
                 );
 
                 // Re-fetch display name

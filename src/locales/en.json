@@ -204,6 +204,8 @@
     "disabled_tooltip": "Account disabled: sign-in expired or revoked. Sign in again to restore it.",
     "forbidden": "403",
     "forbidden_msg": "Forbidden, skip auto-refresh",
+    "needs_reauth": "Re-auth",
+    "needs_reauth_tooltip": "This token lacks the aicode permission, so Antigravity signs the account out right after a switch. Add the account again with Google authorization to fix it. Auto-switch skips it until then.",
     "status": {
       "disabled": "Account Disabled",
       "validation_required": "Verification Required",

@@ -25,6 +25,8 @@ export interface TokenData {
     expiry_timestamp: number;
     token_type: string;
     email?: string;
+    /** Space-separated scopes Google reported; absent until checked. */
+    granted_scope?: string;
 }
 
 export interface QuotaData {

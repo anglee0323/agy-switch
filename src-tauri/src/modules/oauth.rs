@@ -5,6 +5,7 @@ const CLIENT_ID: &str = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.goo
 const CLIENT_SECRET: &str = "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";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo";
+const TOKENINFO_URL: &str = "https://oauth2.googleapis.com/tokeninfo";
 const TOKEN_REFRESH_SKEW_SECONDS: i64 = 900;
 
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -19,6 +20,10 @@ pub struct TokenResponse {
     pub refresh_token: Option<String>,
     #[serde(default)]
     pub id_token: Option<String>,
+    /// Space-separated scopes granted to this token (Google returns it on both
+    /// code exchange and refresh).
+    #[serde(default)]
+    pub scope: Option<String>,
     #[serde(skip)]
     pub oauth_client_key: Option<String>,
 }
@@ -357,6 +362,7 @@ pub fn get_auth_url_with_client(
         "https://www.googleapis.com/auth/userinfo.profile",
         "https://www.googleapis.com/auth/cclog",
         "https://www.googleapis.com/auth/experimentsandconfigs",
+        crate::models::token::AICODE_SCOPE,
     ]
     .join(" ");
 
@@ -731,7 +737,37 @@ pub async fn ensure_fresh_token(
         current_token.is_gcp_tos,
         response.id_token.or(current_token.id_token.clone()), // Use new id_token or keep old one
     )
-    .with_oauth_client_key(oauth_client_key))
+    .with_oauth_client_key(oauth_client_key)
+    .with_granted_scope(response.scope.or_else(|| current_token.granted_scope.clone())))
+}
+
+#[derive(Debug, Deserialize)]
+struct TokenInfoResponse {
+    #[serde(default)]
+    scope: Option<String>,
+}
+
+/// Ask Google which scopes an access token carries. The token travels in the
+/// POST body, never in the URL.
+pub async fn fetch_token_scope(access_token: &str) -> Result<String, String> {
+    let client = crate::utils::http::get_client()?;
+    let response = client
+        .post(TOKENINFO_URL)
+        .form(&[("access_token", access_token)])
+        .send()
+        .await
+        .map_err(|e| format!("Token info request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("Token info failed (HTTP {})", response.status()));
+    }
+    response
+        .json::<TokenInfoResponse>()
+        .await
+        .map_err(|e| format!("Token info parsing failed: {}", e))?
+        .scope
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "Token info returned no scope".to_string())
 }
 
 #[cfg(test)]
@@ -749,5 +785,27 @@ mod tests {
         assert!(url.contains("code_challenge_method=S256"));
         assert!(url.contains("redirect_uri=http%3A%2F%2Flocalhost%3A8080%2Fcallback"));
         assert!(url.contains("response_type=code"));
+    }
+
+    #[test]
+    fn test_get_auth_url_requests_aicode_scope() {
+        let (url, _) =
+            get_auth_url_with_client("http://localhost:8080/callback", "s", "c", None).unwrap();
+        let url = url::Url::parse(&url).unwrap();
+        let scope = url
+            .query_pairs()
+            .find(|(k, _)| k == "scope")
+            .map(|(_, v)| v.into_owned())
+            .unwrap();
+        assert!(scope.split_whitespace().any(|s| s == crate::models::token::AICODE_SCOPE));
+    }
+
+    #[test]
+    fn test_token_response_reads_scope() {
+        let res: TokenResponse = serde_json::from_str(
+            r#"{"access_token":"a","expires_in":3599,"token_type":"Bearer","scope":"openid https://www.googleapis.com/auth/aicode"}"#,
+        )
+        .unwrap();
+        assert_eq!(res.scope.as_deref(), Some("openid https://www.googleapis.com/auth/aicode"));
     }
 }
