@@ -258,142 +258,12 @@ pub(crate) fn write_to_system_keyring(
         account.email
     ));
 
-    // 2. 跨平台凭据注入
-    #[cfg(target_os = "macos")]
-    {
-        use base64::{engine::general_purpose::STANDARD, Engine as _};
-        let encoded_payload = STANDARD.encode(&payload_json);
-        let full_keyring_value = format!("go-keyring-base64:{}", encoded_payload);
-
-        // 2.1 macOS Keychain Access
-        // 删除旧的
-        let _ = Command::new("security")
-            .args([
-                "delete-generic-password",
-                "-s",
-                "gemini",
-                "-a",
-                "antigravity",
-            ])
-            .output();
-
-        // 写入新的 (-A 参数允许所有本地应用免密码、无感直接读取凭据)
-        let output = Command::new("security")
-            .args([
-                "add-generic-password",
-                "-s",
-                "gemini",
-                "-a",
-                "antigravity",
-                "-w",
-                &full_keyring_value,
-                "-A",
-            ])
-            .output()
-            .map_err(|e| format!("Failed to execute security command: {}", e))?;
-
-        if !output.status.success() {
-            let err_msg = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("macOS security command failed: {}", err_msg.trim()));
-        }
+    let home = dirs::home_dir().ok_or("Failed to resolve user home directory")?;
+    if unified_credentials::is_unified_token(&account.token) {
+        write_unified_credentials(account, &payload_json, cli_path.as_deref(), &home)?;
+    } else {
+        write_legacy_credentials(&payload_json, cli_path.as_deref(), &home)?;
     }
-
-    #[cfg(target_os = "windows")]
-    {
-        // 2.2 Windows Credential Manager direct Win32 API calls to write raw UTF-8 bytes
-        use std::os::windows::ffi::OsStrExt;
-        use std::ptr;
-
-        #[repr(C)]
-        struct FILETIME {
-            dw_low_date_time: u32,
-            dw_high_date_time: u32,
-        }
-
-        #[repr(C)]
-        struct CREDENTIALW {
-            flags: u32,
-            cred_type: u32,
-            target_name: *const u16,
-            comment: *const u16,
-            last_written: FILETIME,
-            credential_blob_size: u32,
-            credential_blob: *const u8,
-            persist: u32,
-            attribute_count: u32,
-            attributes: *const std::ffi::c_void,
-            target_alias: *const u16,
-            user_name: *const u16,
-        }
-
-        #[link(name = "advapi32")]
-        extern "system" {
-            fn CredWriteW(credential: *const CREDENTIALW, flags: u32) -> i32;
-            fn CredDeleteW(target_name: *const u16, type_: u32, flags: u32) -> i32;
-        }
-
-        let target = "gemini:antigravity";
-        let user = "antigravity";
-        let secret = payload_json.as_bytes();
-
-        let target_wide: Vec<u16> = std::ffi::OsStr::new(target)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
-
-        let user_wide: Vec<u16> = std::ffi::OsStr::new(user)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
-
-        let cred = CREDENTIALW {
-            flags: 0,
-            cred_type: 1, // CRED_TYPE_GENERIC
-            target_name: target_wide.as_ptr(),
-            comment: ptr::null(),
-            last_written: FILETIME {
-                dw_low_date_time: 0,
-                dw_high_date_time: 0,
-            },
-            credential_blob_size: secret.len() as u32,
-            credential_blob: secret.as_ptr(),
-            persist: 2, // CRED_PERSIST_LOCAL_MACHINE
-            attribute_count: 0,
-            attributes: ptr::null(),
-            target_alias: ptr::null(),
-            user_name: user_wide.as_ptr(),
-        };
-
-        unsafe {
-            // Delete first to ensure we write clean
-            let _ = CredDeleteW(target_wide.as_ptr(), 1, 0);
-
-            let res = CredWriteW(&cred, 0);
-            if res == 0 {
-                let err = std::io::Error::last_os_error();
-                return Err(format!("Windows CredWriteW failed: {}", err));
-            }
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        if let Some(path) = cli_path {
-            let cli_payload = payload_json.clone();
-            crate::modules::linux_credentials::write_with_commit(&payload_json, move || {
-                cli_credentials::write_session(&path, &cli_payload)
-            })?;
-        } else {
-            crate::modules::linux_credentials::write(&payload_json)?;
-        }
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    cli_credentials::sync_session(cli_path.as_deref(), &payload_json, false).map_err(|error| {
-        format!("System credential store was updated, but agy session sync failed: {error}")
-    })?;
-
-    clear_unified_session()?;
 
     crate::modules::logger::log_info(
         "[Desktop] Successfully wrote token to system credential store.",
@@ -402,22 +272,278 @@ pub(crate) fn write_to_system_keyring(
     Ok(())
 }
 
-/// agy-switch writes the classic credential slot. Antigravity 2.40+ ignores it
-/// while the Unified session marker exists, so clear that marker (and the stale
-/// Unified credential) to keep the App on the slot updated above.
-fn clear_unified_session() -> Result<(), String> {
-    let Some(home) = dirs::home_dir() else {
-        return Ok(());
-    };
-    if !unified_credentials::clear_session(&home)? {
+/// Antigravity 2.40+ reads `gemini:antigravity-unified` while the marker file
+/// exists. Unified accounts carry tokens from that OAuth client, so write the
+/// native Unified payload and keep the marker in place.
+fn write_unified_credentials(
+    account: &crate::models::Account,
+    cli_payload: &str,
+    cli_path: Option<&std::path::Path>,
+    home: &std::path::Path,
+) -> Result<(), String> {
+    let existing = read_platform_credential(unified_credentials::ACCOUNT).ok();
+    let payload = unified_credentials::payload(&account.email, &account.token, existing.as_deref())?;
+    let cli_path = cli_path.map(std::path::Path::to_path_buf);
+    let cli_payload = cli_payload.to_owned();
+    let home = home.to_path_buf();
+    write_platform_credential_with_commit(unified_credentials::ACCOUNT, &payload, move || {
+        cli_credentials::sync_session(cli_path.as_deref(), &cli_payload, false)
+            .map_err(|error| format!("Unified credential was updated, but agy session sync failed: {error}"))?;
+        unified_credentials::ensure_session(&home)
+    })?;
+    crate::modules::logger::log_info(
+        "[Desktop] Wrote token to the Antigravity Unified credential slot.",
+    );
+    Ok(())
+}
+
+/// Classic accounts keep using `gemini:antigravity`. Clear any Unified session
+/// marker so Antigravity 2.40+ does not ignore the credential just written.
+fn write_legacy_credentials(
+    payload: &str,
+    cli_path: Option<&std::path::Path>,
+    home: &std::path::Path,
+) -> Result<(), String> {
+    let cli_path = cli_path.map(std::path::Path::to_path_buf);
+    let cli_payload = payload.to_owned();
+    write_platform_credential_with_commit(LEGACY_ACCOUNT, payload, move || {
+        cli_credentials::sync_session(cli_path.as_deref(), &cli_payload, false)
+            .map_err(|error| format!("System credential store was updated, but agy session sync failed: {error}"))
+    })?;
+    clear_unified_session(home)
+}
+
+const LEGACY_ACCOUNT: &str = "antigravity";
+
+fn clear_unified_session(home: &std::path::Path) -> Result<(), String> {
+    if !unified_credentials::clear_session(home)? {
         return Ok(());
     }
     crate::modules::logger::log_info(
         "[Desktop] Cleared Antigravity Unified session marker to use the legacy credential slot.",
     );
-    delete_platform_credential(unified_credentials::UNIFIED_ACCOUNT).map_err(|error| {
+    delete_platform_credential(unified_credentials::ACCOUNT).map_err(|error| {
         format!("Unified session marker was cleared, but its credential removal failed: {error}")
     })
+}
+
+/// Write one credential slot. Linux runs the CLI session sync inside the
+/// keyring transaction so either both update or the previous credential returns.
+fn write_platform_credential_with_commit(
+    account: &str,
+    payload: &str,
+    commit: impl FnOnce() -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        crate::modules::linux_credentials::write_with_commit(account, payload, commit)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    {
+        write_platform_credential(account, payload)?;
+        commit()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn read_platform_credential(account: &str) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let output = Command::new("security")
+        .args(["find-generic-password", "-s", "gemini", "-a", account, "-w"])
+        .output()
+        .map_err(|e| format!("Failed to execute security command: {}", e))?;
+
+    if !output.status.success() {
+        return Err(format!(
+            "No credential found in macOS Keychain: gemini:{account}"
+        ));
+    }
+
+    let secret_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if let Some(encoded) = secret_str.strip_prefix("go-keyring-base64:") {
+        let decoded = STANDARD
+            .decode(encoded)
+            .map_err(|e| format!("Base64 decode failed: {}", e))?;
+        String::from_utf8(decoded).map_err(|e| format!("UTF-8 decode failed: {}", e))
+    } else {
+        Ok(secret_str)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn write_platform_credential(account: &str, payload: &str) -> Result<(), String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let full_keyring_value = format!("go-keyring-base64:{}", STANDARD.encode(payload));
+
+    // Delete first to ensure a clean item; -A lets local apps read it without a prompt.
+    let _ = Command::new("security")
+        .args(["delete-generic-password", "-s", "gemini", "-a", account])
+        .output();
+
+    let output = Command::new("security")
+        .args([
+            "add-generic-password",
+            "-s",
+            "gemini",
+            "-a",
+            account,
+            "-w",
+            &full_keyring_value,
+            "-A",
+        ])
+        .output()
+        .map_err(|e| format!("Failed to execute security command: {}", e))?;
+
+    if !output.status.success() {
+        let err_msg = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("macOS security command failed: {}", err_msg.trim()));
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn delete_platform_credential(account: &str) -> Result<(), String> {
+    // A missing item is already the desired end state.
+    let _ = Command::new("security")
+        .args(["delete-generic-password", "-s", "gemini", "-a", account])
+        .output();
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn read_platform_credential(account: &str) -> Result<String, String> {
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+
+    #[repr(C)]
+    struct FILETIME {
+        dw_low_date_time: u32,
+        dw_high_date_time: u32,
+    }
+
+    #[repr(C)]
+    struct CREDENTIALW {
+        flags: u32,
+        cred_type: u32,
+        target_name: *const u16,
+        comment: *const u16,
+        last_written: FILETIME,
+        credential_blob_size: u32,
+        credential_blob: *const u8,
+        persist: u32,
+        attribute_count: u32,
+        attributes: *const std::ffi::c_void,
+        target_alias: *const u16,
+        user_name: *const u16,
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn CredReadW(
+            target_name: *const u16,
+            type_: u32,
+            flags: u32,
+            credential: *mut *mut CREDENTIALW,
+        ) -> i32;
+        fn CredFree(buffer: *mut std::ffi::c_void);
+    }
+
+    let target = format!("gemini:{account}");
+    let target_wide: Vec<u16> = std::ffi::OsStr::new(&target)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let mut cred_ptr: *mut CREDENTIALW = ptr::null_mut();
+    unsafe {
+        if CredReadW(target_wide.as_ptr(), 1, 0, &mut cred_ptr) == 0 || cred_ptr.is_null() {
+            return Err(format!(
+                "No credential found in Windows Credential Manager: {target}"
+            ));
+        }
+
+        let cred = &*cred_ptr;
+        let blob = std::slice::from_raw_parts(cred.credential_blob, cred.credential_blob_size as usize);
+        let payload_str = String::from_utf8_lossy(blob).into_owned();
+        CredFree(cred_ptr as *mut std::ffi::c_void);
+        Ok(payload_str)
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn write_platform_credential(account: &str, payload: &str) -> Result<(), String> {
+    // Windows Credential Manager direct Win32 API calls write raw UTF-8 bytes.
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+
+    #[repr(C)]
+    struct FILETIME {
+        dw_low_date_time: u32,
+        dw_high_date_time: u32,
+    }
+
+    #[repr(C)]
+    struct CREDENTIALW {
+        flags: u32,
+        cred_type: u32,
+        target_name: *const u16,
+        comment: *const u16,
+        last_written: FILETIME,
+        credential_blob_size: u32,
+        credential_blob: *const u8,
+        persist: u32,
+        attribute_count: u32,
+        attributes: *const std::ffi::c_void,
+        target_alias: *const u16,
+        user_name: *const u16,
+    }
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn CredWriteW(credential: *const CREDENTIALW, flags: u32) -> i32;
+        fn CredDeleteW(target_name: *const u16, type_: u32, flags: u32) -> i32;
+    }
+
+    let target = format!("gemini:{account}");
+    let secret = payload.as_bytes();
+    let target_wide: Vec<u16> = std::ffi::OsStr::new(&target)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let user_wide: Vec<u16> = std::ffi::OsStr::new(account)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+
+    let cred = CREDENTIALW {
+        flags: 0,
+        cred_type: 1, // CRED_TYPE_GENERIC
+        target_name: target_wide.as_ptr(),
+        comment: ptr::null(),
+        last_written: FILETIME {
+            dw_low_date_time: 0,
+            dw_high_date_time: 0,
+        },
+        credential_blob_size: secret.len() as u32,
+        credential_blob: secret.as_ptr(),
+        persist: 2, // CRED_PERSIST_LOCAL_MACHINE
+        attribute_count: 0,
+        attributes: ptr::null(),
+        target_alias: ptr::null(),
+        user_name: user_wide.as_ptr(),
+    };
+
+    unsafe {
+        // Delete first to ensure we write clean
+        let _ = CredDeleteW(target_wide.as_ptr(), 1, 0);
+
+        if CredWriteW(&cred, 0) == 0 {
+            let err = std::io::Error::last_os_error();
+            return Err(format!("Windows CredWriteW failed: {}", err));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "windows")]
@@ -446,126 +572,35 @@ fn delete_platform_credential(account: &str) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-fn delete_platform_credential(account: &str) -> Result<(), String> {
-    // A missing item is already the desired end state.
-    let _ = Command::new("security")
-        .args(["delete-generic-password", "-s", "gemini", "-a", account])
-        .output();
-    Ok(())
+#[cfg(target_os = "linux")]
+fn read_platform_credential(account: &str) -> Result<String, String> {
+    crate::modules::linux_credentials::read(account)
+}
+
+#[cfg(target_os = "linux")]
+fn write_platform_credential(account: &str, payload: &str) -> Result<(), String> {
+    crate::modules::linux_credentials::write(account, payload)
 }
 
 #[cfg(target_os = "linux")]
 fn delete_platform_credential(account: &str) -> Result<(), String> {
-    crate::modules::linux_credentials::delete_account(account)
+    crate::modules::linux_credentials::delete(account)
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-fn delete_platform_credential(_account: &str) -> Result<(), String> {
-    Err("Keyring deletion is not supported on this operating system".to_string())
-}
-
-/// 辅助方法：从宿主操作系统的 Keychain/Credentials Manager 读取 Token
+/// Read the active shared App / CLI credential. A Unified session marker or a
+/// live Unified credential selects `gemini:antigravity-unified`.
 pub fn read_from_system_keyring() -> Result<crate::modules::migration::ImportedOAuthState, String> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     {
-        use base64::{engine::general_purpose::STANDARD, Engine as _};
-        let output = Command::new("security")
-            .args([
-                "find-generic-password",
-                "-s",
-                "gemini",
-                "-a",
-                "antigravity",
-                "-w",
-            ])
-            .output()
-            .map_err(|e| format!("Failed to execute security command: {}", e))?;
-
-        if !output.status.success() {
-            return Err("No credential found in macOS Keychain".to_string());
-        }
-
-        let secret_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        let payload_str = if secret_str.starts_with("go-keyring-base64:") {
-            let b64_part = &secret_str["go-keyring-base64:".len()..];
-            let decoded = STANDARD
-                .decode(b64_part)
-                .map_err(|e| format!("Base64 decode failed: {}", e))?;
-            String::from_utf8(decoded).map_err(|e| format!("UTF-8 decode failed: {}", e))?
+        let unified = read_platform_credential(unified_credentials::ACCOUNT);
+        let marker =
+            dirs::home_dir().is_some_and(|home| unified_credentials::session_active(&home));
+        let payload_str = if unified.is_ok() || marker {
+            unified?
         } else {
-            secret_str
+            read_platform_credential(LEGACY_ACCOUNT)?
         };
-
         return parse_keyring_payload(&payload_str);
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::ffi::OsStrExt;
-        use std::ptr;
-
-        #[repr(C)]
-        struct FILETIME {
-            dw_low_date_time: u32,
-            dw_high_date_time: u32,
-        }
-
-        #[repr(C)]
-        struct CREDENTIALW {
-            flags: u32,
-            cred_type: u32,
-            target_name: *const u16,
-            comment: *const u16,
-            last_written: FILETIME,
-            credential_blob_size: u32,
-            credential_blob: *mut u8,
-            persist: u32,
-            attribute_count: u32,
-            attributes: *const std::ffi::c_void,
-            target_alias: *const u16,
-            user_name: *const u16,
-        }
-
-        #[link(name = "advapi32")]
-        extern "system" {
-            fn CredReadW(
-                target_name: *const u16,
-                type_: u32,
-                flags: u32,
-                credential: *mut *mut CREDENTIALW,
-            ) -> i32;
-            fn CredFree(buffer: *mut std::ffi::c_void);
-        }
-
-        let target = "gemini:antigravity";
-        let target_wide: Vec<u16> = std::ffi::OsStr::new(target)
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect();
-
-        let mut cred_ptr: *mut CREDENTIALW = ptr::null_mut();
-        unsafe {
-            let res = CredReadW(target_wide.as_ptr(), 1, 0, &mut cred_ptr);
-            if res == 0 || cred_ptr.is_null() {
-                return Err("No credential found in Windows Credential Manager".to_string());
-            }
-
-            let cred = &*cred_ptr;
-            let blob = std::slice::from_raw_parts(
-                cred.credential_blob,
-                cred.credential_blob_size as usize,
-            );
-            let payload_str = String::from_utf8_lossy(blob).to_string();
-            CredFree(cred_ptr as *mut std::ffi::c_void);
-
-            return parse_keyring_payload(&payload_str);
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        return parse_keyring_payload(&crate::modules::linux_credentials::read()?);
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]

@@ -4,8 +4,8 @@ use std::{collections::HashMap, future::Future, time::Duration};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-fn attributes() -> HashMap<&'static str, &'static str> {
-    HashMap::from([("service", "gemini"), ("username", "antigravity")])
+fn attributes<'a>(account: &'a str) -> HashMap<&'a str, &'a str> {
+    HashMap::from([("service", "gemini"), ("username", account)])
 }
 
 fn describe(error: secret_service::Error) -> String {
@@ -72,10 +72,10 @@ async fn collections<'a>(service: &'a SecretService<'_>) -> Result<Vec<Collectio
     }, TIMEOUT).await
 }
 
-async fn snapshot(collection: &Collection<'_>) -> Result<Option<Vec<u8>>, String> {
+async fn snapshot(collection: &Collection<'_>, account: &str) -> Result<Option<Vec<u8>>, String> {
     bounded(async {
         collection.unlock().await.map_err(describe)?;
-        let items = collection.search_items(attributes()).await.map_err(describe)?;
+        let items = collection.search_items(attributes(account)).await.map_err(describe)?;
         if items.len() > 1 {
             return Err("Multiple Antigravity credentials exist in one keyring; resolve the duplicate entries before switching.".into());
         }
@@ -88,17 +88,12 @@ async fn snapshot(collection: &Collection<'_>) -> Result<Option<Vec<u8>>, String
     }, TIMEOUT).await
 }
 
-async fn replace(collection: &Collection<'_>, payload: &[u8]) -> Result<(), String> {
+async fn replace(collection: &Collection<'_>, account: &str, payload: &[u8]) -> Result<(), String> {
+    let label = format!("Password for '{account}' on 'gemini'");
     bounded(
         async {
             let item = collection
-                .create_item(
-                    "Password for 'antigravity' on 'gemini'",
-                    attributes(),
-                    payload,
-                    true,
-                    "text/plain",
-                )
+                .create_item(&label, attributes(account), payload, true, "text/plain")
                 .await
                 .map_err(describe)?;
             if item.get_secret().await.map_err(describe)? != payload {
@@ -115,6 +110,7 @@ async fn replace(collection: &Collection<'_>, payload: &[u8]) -> Result<(), Stri
 
 async fn recover(
     collections: &[Collection<'_>],
+    account: &str,
     previous: &[Option<Vec<u8>>],
     last: usize,
     error: String,
@@ -123,12 +119,12 @@ async fn recover(
     for index in (0..=last).rev() {
         let collection = &collections[index];
         let result = if let Some(old) = &previous[index] {
-            replace(collection, old).await
+            replace(collection, account, old).await
         } else {
             bounded(
                 async {
                     for item in collection
-                        .search_items(attributes())
+                        .search_items(attributes(account))
                         .await
                         .map_err(describe)?
                     {
@@ -151,39 +147,43 @@ async fn recover(
     }
 }
 
-pub fn write(payload: &str) -> Result<(), String> {
-    write_with_commit(payload, || Ok(()))
+/// Write one named credential slot (`antigravity` or `antigravity-unified`).
+pub fn write(account: &str, payload: &str) -> Result<(), String> {
+    write_with_commit(account, payload, || Ok(()))
 }
 
 pub fn write_with_commit(
+    account: &str,
     payload: &str,
     commit: impl FnOnce() -> Result<(), String> + Send + 'static,
 ) -> Result<(), String> {
+    let account = account.to_owned();
     let payload = payload.as_bytes().to_vec();
     run(async move {
         let service = connect().await?;
         let collections = collections(&service).await?;
         let mut previous = Vec::new();
         for collection in &collections {
-            previous.push(snapshot(collection).await?);
+            previous.push(snapshot(collection, &account).await?);
         }
         for (index, collection) in collections.iter().enumerate() {
-            if let Err(error) = replace(collection, &payload).await {
-                return Err(recover(&collections, &previous, index, error).await);
+            if let Err(error) = replace(collection, &account, &payload).await {
+                return Err(recover(&collections, &account, &previous, index, error).await);
             }
         }
         if let Err(error) = commit() {
-            return Err(recover(&collections, &previous, collections.len() - 1, error).await);
+            return Err(recover(&collections, &account, &previous, collections.len() - 1, error).await);
         }
         Ok(())
     })
 }
 
-pub fn read() -> Result<String, String> {
-    run(async {
+pub fn read(account: &str) -> Result<String, String> {
+    let account = account.to_owned();
+    run(async move {
         let service = connect().await?;
         for collection in collections(&service).await? {
-            if let Some(secret) = snapshot(&collection).await? {
+            if let Some(secret) = snapshot(&collection, &account).await? {
                 return String::from_utf8(secret)
                     .map_err(|_| "Linux credential payload is not valid UTF-8.".into());
             }
@@ -192,16 +192,15 @@ pub fn read() -> Result<String, String> {
     })
 }
 
-/// Delete all keyring entries stored under the `gemini` service and `account`.
-pub fn delete_account(account: &str) -> Result<(), String> {
+/// Delete the named credential slot from every login/default collection.
+pub fn delete(account: &str) -> Result<(), String> {
     let account = account.to_owned();
     run(async move {
         let service = connect().await?;
-        let attrs = HashMap::from([("service", "gemini"), ("username", account.as_str())]);
         for collection in collections(&service).await? {
             collection.unlock().await.map_err(describe)?;
             for item in collection
-                .search_items(attrs.clone())
+                .search_items(attributes(&account))
                 .await
                 .map_err(describe)?
             {
@@ -249,8 +248,8 @@ mod tests {
         .unwrap();
         let old = r#"{"token":{"refresh_token":"fixture-old"}}"#;
         let new = r#"{"token":{"refresh_token":"fixture-new"}}"#;
-        write(old).unwrap();
-        assert_eq!(read().unwrap(), old);
+        write("antigravity", old).unwrap();
+        assert_eq!(read("antigravity").unwrap(), old);
         // Make default a distinct collection; both readers must see the new token.
         run(async {
             let service = connect().await?;
@@ -280,13 +279,13 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        write(new).unwrap();
-        assert_eq!(read().unwrap(), new);
-        let failure = write_with_commit(old, || Err("fixture CLI write failed".into()));
+        write("antigravity", new).unwrap();
+        assert_eq!(read("antigravity").unwrap(), new);
+        let failure = write_with_commit("antigravity", old, || Err("fixture CLI write failed".into()));
         assert!(failure
             .unwrap_err()
             .contains("Previous credentials were restored"));
-        assert_eq!(read().unwrap(), new);
+        assert_eq!(read("antigravity").unwrap(), new);
         run(async move {
             let service = connect().await?;
             let collections = collections(&service).await?;
@@ -296,10 +295,69 @@ mod tests {
                 "login and default must be separate in this fixture"
             );
             for collection in collections {
-                assert_eq!(snapshot(&collection).await?.unwrap(), new.as_bytes());
+                assert_eq!(snapshot(&collection, "antigravity").await?.unwrap(), new.as_bytes());
             }
             Ok(())
         })
         .unwrap();
+
+        // Unified slot is independent from the legacy slot and removable.
+        let unified = r#"{"token":{"refresh_token":"fixture-unified"}}"#;
+        write("antigravity-unified", unified).unwrap();
+        assert_eq!(read("antigravity-unified").unwrap(), unified);
+        assert_eq!(read("antigravity").unwrap(), new);
+        delete("antigravity-unified").unwrap();
+        assert!(read("antigravity-unified").is_err());
+        assert_eq!(read("antigravity").unwrap(), new);
+    }
+
+    #[test]
+    #[ignore = "requires a disposable HOME; run with --test-threads=1"]
+    fn isolated_linux_cli_switch() {
+        assert_eq!(
+            std::env::var("ANTIGRAVITY_TEST_SECRET_SERVICE").as_deref(),
+            Ok("isolated")
+        );
+        let home = dirs::home_dir().unwrap();
+        let bin = home.join(".local/bin");
+        let session = home.join(".gemini/antigravity-cli");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&session).unwrap();
+        let executable = bin.join("agy");
+        std::fs::write(&executable, b"#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let unrelated = home.join(".gemini/oauth_creds.json");
+        let unrelated_accounts = home.join(".gemini/google_accounts.json");
+        std::fs::write(&unrelated, b"unrelated-gemini-fixture").unwrap();
+        std::fs::write(&unrelated_accounts, b"unrelated-accounts-fixture").unwrap();
+        let mut account = crate::models::Account::new(
+            "fixture".into(),
+            "fixture@example.invalid".into(),
+            crate::models::TokenData::new(
+                "fixture-access".into(),
+                "fixture-old".into(),
+                3600,
+                None,
+                None,
+                None,
+                true,
+                None,
+            ),
+        );
+        write_to_system_keyring(&account, true).unwrap();
+        assert_eq!(read_cli_credentials().unwrap().refresh_token, "fixture-old");
+        account.token.refresh_token = "fixture-new".into();
+        write_to_system_keyring(&account, true).unwrap();
+        assert_eq!(read_cli_credentials().unwrap().refresh_token, "fixture-new");
+        let metadata = std::fs::metadata(session.join("antigravity-oauth-token")).unwrap();
+        assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            std::fs::read(unrelated).unwrap(),
+            b"unrelated-gemini-fixture"
+        );
+        assert_eq!(
+            std::fs::read(unrelated_accounts).unwrap(),
+            b"unrelated-accounts-fixture"
+        );
     }
 }

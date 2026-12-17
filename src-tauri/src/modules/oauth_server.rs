@@ -197,65 +197,69 @@ async fn ensure_oauth_flow_prepared(
         }
     }
 
-    // Create loopback listeners.
-    // Some browsers resolve `localhost` to IPv6 (::1). To avoid "localhost refused connection",
-    // we try to listen on BOTH IPv6 and IPv4 with the same port when possible.
+    // The Unified client redirects to antigravity.google and accepts the pasted
+    // callback URL; only the classic client binds a loopback listener.
     let mut ipv4_listener: Option<TcpListener> = None;
     let mut ipv6_listener: Option<TcpListener> = None;
+    let redirect_uri = match oauth::callback_mode(requested_client_key.as_deref())? {
+        oauth::OAuthCallbackMode::External(uri) => uri.to_string(),
+        oauth::OAuthCallbackMode::Loopback => {
+            // Some browsers resolve `localhost` to IPv6 (::1). To avoid "localhost refused connection",
+            // we try to listen on BOTH IPv6 and IPv4 with the same port when possible.
+            // Prefer creating one listener on an ephemeral port first, then bind the other stack to same port.
+            // If both are available -> use `http://localhost:<port>` as redirect URI.
+            // If only one is available -> use an explicit IP to force correct stack.
+            let port: u16;
+            match TcpListener::bind("[::1]:0").await {
+                Ok(l6) => {
+                    port = l6
+                        .local_addr()
+                        .map_err(|e| format!("failed_to_get_local_port: {}", e))?
+                        .port();
+                    ipv6_listener = Some(l6);
 
-    // Prefer creating one listener on an ephemeral port first, then bind the other stack to same port.
-    // If both are available -> use `http://localhost:<port>` as redirect URI.
-    // If only one is available -> use an explicit IP to force correct stack.
-    let port: u16;
-    match TcpListener::bind("[::1]:0").await {
-        Ok(l6) => {
-            port = l6
-                .local_addr()
-                .map_err(|e| format!("failed_to_get_local_port: {}", e))?
-                .port();
-            ipv6_listener = Some(l6);
+                    match TcpListener::bind(format!("127.0.0.1:{}", port)).await {
+                        Ok(l4) => ipv4_listener = Some(l4),
+                        Err(e) => {
+                            crate::modules::logger::log_warn(&format!(
+                                "failed_to_bind_ipv4_callback_port_127_0_0_1:{} (will only listen on IPv6): {}",
+                                port, e
+                            ));
+                        }
+                    }
+                }
+                Err(_) => {
+                    let l4 = TcpListener::bind("127.0.0.1:0")
+                        .await
+                        .map_err(|e| format!("failed_to_bind_local_port: {}", e))?;
+                    port = l4
+                        .local_addr()
+                        .map_err(|e| format!("failed_to_get_local_port: {}", e))?
+                        .port();
+                    ipv4_listener = Some(l4);
 
-            match TcpListener::bind(format!("127.0.0.1:{}", port)).await {
-                Ok(l4) => ipv4_listener = Some(l4),
-                Err(e) => {
-                    crate::modules::logger::log_warn(&format!(
-                        "failed_to_bind_ipv4_callback_port_127_0_0_1:{} (will only listen on IPv6): {}",
-                        port, e
-                    ));
+                    match TcpListener::bind(format!("[::1]:{}", port)).await {
+                        Ok(l6) => ipv6_listener = Some(l6),
+                        Err(e) => {
+                            crate::modules::logger::log_warn(&format!(
+                                "failed_to_bind_ipv6_callback_port_::1:{} (will only listen on IPv4): {}",
+                                port, e
+                            ));
+                        }
+                    }
                 }
             }
-        }
-        Err(_) => {
-            let l4 = TcpListener::bind("127.0.0.1:0")
-                .await
-                .map_err(|e| format!("failed_to_bind_local_port: {}", e))?;
-            port = l4
-                .local_addr()
-                .map_err(|e| format!("failed_to_get_local_port: {}", e))?
-                .port();
-            ipv4_listener = Some(l4);
 
-            match TcpListener::bind(format!("[::1]:{}", port)).await {
-                Ok(l6) => ipv6_listener = Some(l6),
-                Err(e) => {
-                    crate::modules::logger::log_warn(&format!(
-                        "failed_to_bind_ipv6_callback_port_::1:{} (will only listen on IPv4): {}",
-                        port, e
-                    ));
-                }
+            let has_ipv4 = ipv4_listener.is_some();
+            let has_ipv6 = ipv6_listener.is_some();
+            if has_ipv4 && has_ipv6 {
+                format!("http://localhost:{}/oauth-callback", port)
+            } else if has_ipv4 {
+                format!("http://127.0.0.1:{}/oauth-callback", port)
+            } else {
+                format!("http://[::1]:{}/oauth-callback", port)
             }
         }
-    }
-
-    let has_ipv4 = ipv4_listener.is_some();
-    let has_ipv6 = ipv6_listener.is_some();
-
-    let redirect_uri = if has_ipv4 && has_ipv6 {
-        format!("http://localhost:{}/oauth-callback", port)
-    } else if has_ipv4 {
-        format!("http://127.0.0.1:{}/oauth-callback", port)
-    } else {
-        format!("http://[::1]:{}/oauth-callback", port)
     };
 
     let state_str = uuid::Uuid::new_v4().to_string();
@@ -263,7 +267,7 @@ async fn ensure_oauth_flow_prepared(
     SystemRandom::new().fill(&mut verifier_bytes).map_err(|_| "OAuth random generation failed")?;
     let code_verifier = URL_SAFE_NO_PAD.encode(verifier_bytes);
     let code_challenge = URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256, code_verifier.as_bytes()));
-    let (auth_url, resolved_client_key) = oauth::get_auth_url_with_client(
+    let (auth_url, resolved_client_key, redirect_uri) = oauth::prepare_auth_url(
         &redirect_uri,
         &state_str,
         &code_challenge,
@@ -393,6 +397,20 @@ mod tests {
         assert!(manual_callback_result(&accepted, redirect, "different-fixture-state").is_err());
         assert!(manual_callback_result("fixture-code", redirect, "fixture-state").is_err());
         assert!(manual_callback_result(&format!("{redirect}?code=fixture-code"), redirect, "fixture-state").is_err());
+    }
+
+    #[test]
+    fn unified_callback_requires_the_antigravity_redirect_origin() {
+        let redirect = "https://antigravity.google/oauth-callback";
+        let accepted = "https://antigravity.google/oauth-callback?state=fixture-state&code=fixture-unified&scope=fixture";
+        assert_eq!(manual_callback_result(accepted, redirect, "fixture-state").unwrap().unwrap(), "fixture-unified");
+        assert!(manual_callback_result(accepted, redirect, "different-state").is_err());
+        assert!(manual_callback_result(
+            "https://example.invalid/oauth-callback?state=fixture-state&code=fixture-code",
+            redirect,
+            "fixture-state"
+        )
+        .is_err());
     }
 
     async fn fixture(lifetime: Duration) -> (std::net::SocketAddr, mpsc::Receiver<Result<String, String>>, watch::Sender<bool>, tokio::task::JoinHandle<()>) {

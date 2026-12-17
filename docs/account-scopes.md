@@ -23,14 +23,18 @@ that process can retain the previous session after the window closes. Unverifiab
 Hub ownership or a failed close blocks the write. This does not establish live
 switching acceptance on every Antigravity version or platform.
 
-Antigravity 2.40+ may create `~/.gemini/antigravity-unified-session` when signed in
-through its Unified Google flow. While that marker exists, the App reads
-`gemini:antigravity-unified` and ignores the legacy `gemini:antigravity` slot this
-project writes. After a successful shared credential write, Switch removes the
-marker and the stale Unified credential so the App starts on the legacy slot.
-Because agy-switch issues tokens through its classic OAuth client, accounts that
-Antigravity requires to use the Unified OAuth client must sign in again through
-that flow.
+Antigravity 2.40+ stores new sign-ins in a Unified Google Session slot. While
+`~/.gemini/antigravity-unified-session` exists, the App and CLI read
+`gemini:antigravity-unified` instead of the legacy `gemini:antigravity` slot.
+New OAuth logins default to the built-in `antigravity_unified` client, which
+uses the same PKCE flow and fixed `https://antigravity.google/oauth-callback`
+redirect as `agy login --no-browser`; paste the complete callback URL to finish
+it. Accounts saved with that client write the Unified slot and keep the marker.
+Accounts saved with the classic client still write the legacy slot, clear the
+marker and remove any stale Unified credential. Each account keeps the OAuth
+client key it was created with, so existing accounts and imports keep their
+flow; `ANTIGRAVITY_OAUTH_CLIENT_KEY=antigravity_enterprise` keeps new logins on
+the classic client.
 
 The account page and native menu switch App and CLI together without a client
 selector. Explicit IDE switching remains available through the management CLI
