@@ -377,9 +377,28 @@ pub fn submit_oauth_callback(callback_url: &str) -> Result<(), String> {
 fn manual_callback_result(callback: &str, redirect: &str, state: &str) -> Result<Result<String, String>, String> {
     // A stable identifier; the dialog shows the localized instruction.
     const INVALID_CALLBACK: &str = "oauth_invalid_callback";
-    if callback.len() > 8192 { return Err(INVALID_CALLBACK.into()); }
-    let url = Url::parse(callback).map_err(|_| INVALID_CALLBACK)?;
+    let callback = callback.trim();
+    if callback.is_empty() || callback.len() > 8192 { return Err(INVALID_CALLBACK.into()); }
     let expected = Url::parse(redirect).map_err(|_| INVALID_CALLBACK)?;
+
+    // The antigravity.google authorization page displays the raw authorization
+    // code ("copy this code") instead of returning to the app. Accept that code
+    // for the external Unified redirect; PKCE and redirect_uri still bind it to
+    // this flow.
+    if !callback.contains("://") {
+        let external_unified = expected.host_str() == Some("antigravity.google")
+            && expected.path() == "/oauth-callback";
+        let valid_code_text = callback.len() >= 8
+            && callback.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'_' | b'-' | b'.' | b'~' | b'+' | b'=')
+            });
+        if external_unified && valid_code_text {
+            return Ok(Ok(callback.to_string()));
+        }
+        return Err(INVALID_CALLBACK.into());
+    }
+
+    let url = Url::parse(callback).map_err(|_| INVALID_CALLBACK)?;
     if url.origin() != expected.origin() || !url.username().is_empty() || url.password().is_some() {
         return Err(INVALID_CALLBACK.into());
     }
@@ -412,6 +431,20 @@ mod tests {
             "fixture-state"
         )
         .is_err());
+    }
+
+    #[test]
+    fn unified_page_code_is_accepted_but_garbage_is_not() {
+        let redirect = "https://antigravity.google/oauth-callback";
+        assert_eq!(
+            manual_callback_result(" 4/0Abco6Ul_-FNAOtrGfv9GCFr_qt7iPKIHW_5Z1qedpCuHiI0Nl7EXEp-eFI8whbRBDEYvVg \n", redirect, "fixture-state")
+                .unwrap()
+                .unwrap(),
+            "4/0Abco6Ul_-FNAOtrGfv9GCFr_qt7iPKIHW_5Z1qedpCuHiI0Nl7EXEp-eFI8whbRBDEYvVg"
+        );
+        for invalid in ["", "short", "code with spaces", "https://example.invalid/oauth-callback?code=x"] {
+            assert!(manual_callback_result(invalid, redirect, "fixture-state").is_err(), "accepted {invalid:?}");
+        }
     }
 
     async fn fixture(lifetime: Duration) -> (std::net::SocketAddr, mpsc::Receiver<Result<String, String>>, watch::Sender<bool>, tokio::task::JoinHandle<()>) {

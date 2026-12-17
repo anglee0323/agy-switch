@@ -28,8 +28,9 @@ Antigravity 2.40+ stores new sign-ins in a Unified Google Session slot. While
 `gemini:antigravity-unified` instead of the legacy `gemini:antigravity` slot.
 New OAuth logins default to the built-in `antigravity_unified` client, which
 uses the same PKCE flow and fixed `https://antigravity.google/oauth-callback`
-redirect as `agy login --no-browser`; paste the complete callback URL to finish
-it. Accounts saved with that client write the Unified slot and keep the marker.
+redirect as `agy login --no-browser`. That page displays the raw authorization
+code, so paste the displayed code or the complete callback URL to finish.
+Accounts saved with that client write the Unified slot and keep the marker.
 Accounts saved with the classic client still write the legacy slot, clear the
 marker and remove any stale Unified credential. Each account keeps the OAuth
 client key it was created with, so existing accounts and imports keep their
