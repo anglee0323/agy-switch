@@ -20,7 +20,7 @@ const QUOTA_SUMMARY_ENDPOINTS: [&str; 3] = [
 ];
 
 // Antigravity 2.40+ Unified accounts use the AICode backend for quota and plan data.
-const AICODE_QUOTA_STATUS_URL: &str = "https://aicode.googleapis.com/v1alpha:fetchQuotaStatus";
+const AICODE_QUOTA_SUMMARY_URL: &str = "https://aicode.googleapis.com/v1alpha/remote:getUserQuotaSummary";
 const AICODE_LICENSES_URL: &str = "https://aicode.googleapis.com/v1alpha:fetchLicenses";
 
 /// Critical retry threshold: considered near recovery when quota reaches 95%
@@ -75,9 +75,13 @@ struct QuotaSummaryResponse {
 }
 
 #[derive(Debug, Deserialize)]
-struct AiCodeQuotaStatusResponse {
-    #[serde(rename = "quotaSummary")]
-    quota_summary: Option<QuotaSummaryResponse>,
+struct AiCodeQuotaSummaryResponse {
+    summary: Option<AiCodeQuotaSummary>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AiCodeQuotaSummary {
+    response: Option<QuotaSummaryResponse>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -563,15 +567,15 @@ async fn fetch_aicode_quota_summary(
     access_token: &str,
     email: &str,
 ) -> Option<Vec<crate::models::quota::QuotaGroup>> {
-    let status = fetch_aicode_json::<AiCodeQuotaStatusResponse>(
+    let response = fetch_aicode_json::<AiCodeQuotaSummaryResponse>(
         client,
         access_token,
-        AICODE_QUOTA_STATUS_URL,
+        AICODE_QUOTA_SUMMARY_URL,
         email,
-        "quota status",
+        "quota summary",
     )
     .await?;
-    let groups = into_quota_groups(status.quota_summary?.groups);
+    let groups = into_quota_groups(response.summary?.response?.groups);
     if groups.iter().all(|group| group.buckets.is_empty()) {
         return None;
     }
@@ -1054,34 +1058,36 @@ mod tests {
     }
 
     #[test]
-    fn aicode_quota_status_and_license_tier_parse() {
-        let status: AiCodeQuotaStatusResponse = serde_json::from_value(json!({
-            "quotaSummary": {
-                "groups": [
-                    {
-                        "displayName": "Gemini Models",
-                        "description": "Models within this group: Gemini Flash, Gemini Pro",
-                        "buckets": [
-                            {
-                                "bucketId": "gemini-weekly",
-                                "displayName": "Weekly Limit Remaining",
-                                "refreshWindowLabel": "weekly",
-                                "remainingFraction": 0.75,
-                                "resetTime": "2026-12-24T07:23:06Z"
-                            },
-                            {
-                                "bucketId": "gemini-5h",
-                                "displayName": "Five Hour Limit Remaining",
-                                "refreshWindowLabel": "5h",
-                                "remainingFraction": 1
-                            }
-                        ]
-                    }
-                ]
+    fn aicode_quota_summary_and_license_tier_parse() {
+        let summary: AiCodeQuotaSummaryResponse = serde_json::from_value(json!({
+            "summary": {
+                "response": {
+                    "groups": [
+                        {
+                            "displayName": "Gemini Models",
+                            "description": "Models within this group: Gemini Flash, Gemini Pro",
+                            "buckets": [
+                                {
+                                    "bucketId": "gemini-weekly",
+                                    "displayName": "Weekly Limit Remaining",
+                                    "refreshWindowLabel": "weekly",
+                                    "remainingFraction": 0.75,
+                                    "resetTime": "2026-12-24T07:23:06Z"
+                                },
+                                {
+                                    "bucketId": "gemini-5h",
+                                    "displayName": "Five Hour Limit Remaining",
+                                    "refreshWindowLabel": "5h",
+                                    "remainingFraction": 1
+                                }
+                            ]
+                        }
+                    ]
+                }
             }
         }))
         .unwrap();
-        let groups = into_quota_groups(status.quota_summary.unwrap().groups);
+        let groups = into_quota_groups(summary.summary.unwrap().response.unwrap().groups);
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].display_name, "Gemini Models");
         assert_eq!(groups[0].buckets[0].window, "weekly");
