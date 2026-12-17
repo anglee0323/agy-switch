@@ -46,7 +46,13 @@ impl AccountService {
         if modules::automatic_quota_refresh_enabled() {
             let email_for_log = account.email.clone();
             let access_token = token_res.access_token.clone();
-            match modules::quota::fetch_quota(&access_token, &email_for_log).await {
+            match modules::quota::fetch_quota(
+                &access_token,
+                &email_for_log,
+                account.token.oauth_client_key.as_deref(),
+            )
+            .await
+            {
                 Ok((quota_data, new_project_id)) => {
                     account.quota = Some(quota_data);
                     if let Some(pid) = new_project_id {

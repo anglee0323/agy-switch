@@ -16,11 +16,13 @@ use std::path::{Path, PathBuf};
 /// Account name inside the `gemini` service of each platform credential store.
 pub(crate) const ACCOUNT: &str = "antigravity-unified";
 const AUTH_METHOD_FALLBACK: &str = "consumer";
+/// Whether this OAuth client key belongs to Antigravity 2.40+ Unified login.
+pub(crate) fn is_unified_client_key(key: Option<&str>) -> bool {
+    key.is_some_and(|key| key.eq_ignore_ascii_case(crate::modules::oauth::UNIFIED_CLIENT_KEY))
+}
+
 pub(crate) fn is_unified_token(token: &TokenData) -> bool {
-    token
-        .oauth_client_key
-        .as_deref()
-        .is_some_and(|key| key.eq_ignore_ascii_case(crate::modules::oauth::UNIFIED_CLIENT_KEY))
+    is_unified_client_key(token.oauth_client_key.as_deref())
 }
 
 pub(crate) fn session_marker(home: &Path) -> PathBuf {

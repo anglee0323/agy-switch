@@ -1,4 +1,5 @@
 use crate::models::QuotaData;
+use crate::modules::unified_credentials;
 use rquest;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -17,6 +18,10 @@ const QUOTA_SUMMARY_ENDPOINTS: [&str; 3] = [
     "https://daily-cloudcode-pa.sandbox.googleapis.com/v1internal:retrieveUserQuotaSummary",
     "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary",
 ];
+
+// Antigravity 2.40+ Unified accounts use the AICode backend for quota and plan data.
+const AICODE_QUOTA_STATUS_URL: &str = "https://aicode.googleapis.com/v1alpha:fetchQuotaStatus";
+const AICODE_LICENSES_URL: &str = "https://aicode.googleapis.com/v1alpha:fetchLicenses";
 
 /// Critical retry threshold: considered near recovery when quota reaches 95%
 
@@ -70,6 +75,25 @@ struct QuotaSummaryResponse {
 }
 
 #[derive(Debug, Deserialize)]
+struct AiCodeQuotaStatusResponse {
+    #[serde(rename = "quotaSummary")]
+    quota_summary: Option<QuotaSummaryResponse>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AiCodeLicensesResponse {
+    licenses: Vec<AiCodeLicense>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AiCodeLicense {
+    #[serde(rename = "userTier")]
+    user_tier: Option<String>,
+    #[serde(rename = "tierDisplayName")]
+    tier_display_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct QuotaSummaryGroup {
     #[serde(rename = "displayName")]
     display_name: Option<String>,
@@ -81,6 +105,7 @@ struct QuotaSummaryGroup {
 struct QuotaSummaryBucket {
     #[serde(rename = "bucketId")]
     bucket_id: Option<String>,
+    #[serde(rename = "refreshWindowLabel", alias = "window")]
     window: Option<String>,
     #[serde(rename = "remainingFraction")]
     remaining_fraction: Option<f64>,
@@ -89,6 +114,41 @@ struct QuotaSummaryBucket {
     #[serde(rename = "displayName")]
     display_name: Option<String>,
     description: Option<String>,
+}
+
+fn into_quota_groups(groups: Vec<QuotaSummaryGroup>) -> Vec<crate::models::quota::QuotaGroup> {
+    groups
+        .into_iter()
+        .map(|group| crate::models::quota::QuotaGroup {
+            display_name: group.display_name.unwrap_or_default(),
+            description: group.description,
+            buckets: group
+                .buckets
+                .into_iter()
+                .map(|bucket| crate::models::quota::QuotaBucket {
+                    bucket_id: bucket.bucket_id.unwrap_or_default(),
+                    window: bucket.window.unwrap_or_default(),
+                    remaining_fraction: bucket.remaining_fraction.unwrap_or(0.0),
+                    remaining_fraction_known: Some(
+                        crate::models::quota::fraction_is_known(bucket.remaining_fraction),
+                    ),
+                    reset_time: bucket.reset_time.unwrap_or_default(),
+                    display_name: bucket.display_name,
+                    description: bucket.description,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+fn license_tier(response: AiCodeLicensesResponse) -> Option<String> {
+    response.licenses.into_iter().find_map(|license| {
+        license
+            .tier_display_name
+            .or(license.user_tier)
+            .map(|tier| tier.trim().to_string())
+            .filter(|tier| !tier.is_empty())
+    })
 }
 
 #[derive(Debug, Deserialize)]
@@ -236,8 +296,9 @@ async fn fetch_project_id(access_token: &str, email: &str) -> (Option<String>, O
 pub async fn fetch_quota(
     access_token: &str,
     email: &str,
+    oauth_client_key: Option<&str>,
 ) -> crate::error::AppResult<(QuotaData, Option<String>)> {
-    fetch_quota_with_cache(access_token, email, None).await
+    fetch_quota_with_cache(access_token, email, None, oauth_client_key).await
 }
 
 /// Fetch quota with cache support
@@ -245,17 +306,27 @@ pub async fn fetch_quota_with_cache(
     access_token: &str,
     email: &str,
     cached_project_id: Option<&str>,
+    oauth_client_key: Option<&str>,
 ) -> crate::error::AppResult<(QuotaData, Option<String>)> {
     use crate::error::AppError;
 
-    // Always query loadCodeAssist so subscription tier upgrades/changes are detected on refresh,
-    // falling back to cached_project_id if loadCodeAssist does not return a project_id.
-    let (fetched_project_id, subscription_tier) = fetch_project_id(access_token, email).await;
-    let project_id = fetched_project_id.or_else(|| cached_project_id.map(str::to_string));
+    let unified = unified_credentials::is_unified_client_key(oauth_client_key);
+    let client = create_standard_client().await.map_err(crate::error::AppError::Config)?;
+
+    // Classic accounts query loadCodeAssist for subscription tier and project id,
+    // falling back to cached_project_id if it does not return a project. Unified
+    // accounts read their plan from the AICode licenses endpoint instead.
+    let (project_id, subscription_tier) = if unified {
+        (None, fetch_aicode_tier(&client, access_token, email).await)
+    } else {
+        let (fetched_project_id, subscription_tier) = fetch_project_id(access_token, email).await;
+        (
+            fetched_project_id.or_else(|| cached_project_id.map(str::to_string)),
+            subscription_tier,
+        )
+    };
 
     // We keep project_id to store in the DB, but we NO LONGER force inject it into payload if it's absent
-
-    let client = create_standard_client().await.map_err(crate::error::AppError::Config)?;
     let payload = if let Some(ref pid) = project_id {
         json!({ "project": pid })
     } else {
@@ -369,8 +440,11 @@ pub async fn fetch_quota_with_cache(
 
                     // Best-effort: fetch grouped quota summary (weekly + 5h windows).
                     // Failure here must not block the primary quota result.
-                    let quota_groups =
-                        fetch_quota_summary(access_token, email, project_id.as_deref()).await;
+                    let quota_groups = if unified {
+                        fetch_aicode_quota_summary(&client, access_token, email).await
+                    } else {
+                        fetch_quota_summary(access_token, email, project_id.as_deref()).await
+                    };
 
                     if let Some(ref groups) = quota_groups {
                         fuse_model_quotas(&mut quota_data.models, groups);
@@ -422,6 +496,86 @@ fn model_from_info(name: String, info: ModelInfo) -> Option<crate::models::quota
         recommended: info.recommended, max_tokens: info.max_tokens,
         max_output_tokens: info.max_output_tokens, supported_mime_types: info.supported_mime_types,
     })
+}
+
+async fn fetch_aicode_json<T: serde::de::DeserializeOwned>(
+    client: &rquest::Client,
+    access_token: &str,
+    url: &str,
+    email: &str,
+    resource: &str,
+) -> Option<T> {
+    let response = match client
+        .get(url)
+        .bearer_auth(access_token)
+        .header(rquest::header::USER_AGENT, "antigravity")
+        .send()
+        .await
+    {
+        Ok(response) if response.status().is_success() => response,
+        Ok(response) => {
+            crate::modules::logger::log_warn(&format!(
+                "AICode {} API returned {} for {}",
+                resource,
+                response.status(),
+                email
+            ));
+            return None;
+        }
+        Err(error) => {
+            crate::modules::logger::log_warn(&format!(
+                "AICode {} API request failed for {}: {}",
+                resource, email, error
+            ));
+            return None;
+        }
+    };
+    match response.json::<T>().await {
+        Ok(value) => Some(value),
+        Err(error) => {
+            crate::modules::logger::log_warn(&format!(
+                "AICode {} response parse failed for {}: {}",
+                resource, email, error
+            ));
+            None
+        }
+    }
+}
+
+async fn fetch_aicode_tier(
+    client: &rquest::Client,
+    access_token: &str,
+    email: &str,
+) -> Option<String> {
+    fetch_aicode_json::<AiCodeLicensesResponse>(
+        client,
+        access_token,
+        AICODE_LICENSES_URL,
+        email,
+        "licenses",
+    )
+    .await
+    .and_then(license_tier)
+}
+
+async fn fetch_aicode_quota_summary(
+    client: &rquest::Client,
+    access_token: &str,
+    email: &str,
+) -> Option<Vec<crate::models::quota::QuotaGroup>> {
+    let status = fetch_aicode_json::<AiCodeQuotaStatusResponse>(
+        client,
+        access_token,
+        AICODE_QUOTA_STATUS_URL,
+        email,
+        "quota status",
+    )
+    .await?;
+    let groups = into_quota_groups(status.quota_summary?.groups);
+    if groups.iter().all(|group| group.buckets.is_empty()) {
+        return None;
+    }
+    Some(groups)
 }
 
 /// Fetch grouped quota summary (weekly + 5h windows) via retrieveUserQuotaSummary.
@@ -504,31 +658,7 @@ async fn fetch_quota_summary_from_endpoints(
                         }
                     };
 
-                    let groups: Vec<crate::models::quota::QuotaGroup> = summary
-                        .groups
-                        .into_iter()
-                        .map(|g| crate::models::quota::QuotaGroup {
-                            display_name: g.display_name.unwrap_or_default(),
-                            description: g.description,
-                            buckets: g
-                                .buckets
-                                .into_iter()
-                                .map(|b| crate::models::quota::QuotaBucket {
-                                    bucket_id: b.bucket_id.unwrap_or_default(),
-                                    window: b.window.unwrap_or_default(),
-                                    remaining_fraction: b.remaining_fraction.unwrap_or(0.0),
-                                    remaining_fraction_known: Some(
-                                        crate::models::quota::fraction_is_known(
-                                            b.remaining_fraction,
-                                        ),
-                                    ),
-                                    reset_time: b.reset_time.unwrap_or_default(),
-                                    display_name: b.display_name,
-                                    description: b.description,
-                                })
-                                .collect(),
-                        })
-                        .collect();
+                    let groups = into_quota_groups(summary.groups);
 
                     if groups.iter().all(|g| g.buckets.is_empty()) { break; }
                     if summary_has_gemini_group(&groups) {
@@ -924,8 +1054,65 @@ mod tests {
     }
 
     #[test]
+    fn aicode_quota_status_and_license_tier_parse() {
+        let status: AiCodeQuotaStatusResponse = serde_json::from_value(json!({
+            "quotaSummary": {
+                "groups": [
+                    {
+                        "displayName": "Gemini Models",
+                        "description": "Models within this group: Gemini Flash, Gemini Pro",
+                        "buckets": [
+                            {
+                                "bucketId": "gemini-weekly",
+                                "displayName": "Weekly Limit Remaining",
+                                "refreshWindowLabel": "weekly",
+                                "remainingFraction": 0.75,
+                                "resetTime": "2026-12-24T07:23:06Z"
+                            },
+                            {
+                                "bucketId": "gemini-5h",
+                                "displayName": "Five Hour Limit Remaining",
+                                "refreshWindowLabel": "5h",
+                                "remainingFraction": 1
+                            }
+                        ]
+                    }
+                ]
+            }
+        }))
+        .unwrap();
+        let groups = into_quota_groups(status.quota_summary.unwrap().groups);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].display_name, "Gemini Models");
+        assert_eq!(groups[0].buckets[0].window, "weekly");
+        assert_eq!(groups[0].buckets[0].remaining_fraction, 0.75);
+        assert_eq!(groups[0].buckets[0].reset_time, "2026-12-24T07:23:06Z");
+        assert_eq!(groups[0].buckets[1].window, "5h");
+        assert_eq!(groups[0].buckets[1].remaining_fraction_known, Some(true));
+
+        let licenses: AiCodeLicensesResponse = serde_json::from_value(json!({
+            "licenses": [{ "userTier": "g1-pro-tier", "tierDisplayName": "Google AI Pro" }]
+        }))
+        .unwrap();
+        assert_eq!(license_tier(licenses).as_deref(), Some("Google AI Pro"));
+    }
+
+    #[test]
     fn daily_endpoints_precede_cloudcode_production_endpoints() {
         assert_eq!(QUOTA_API_ENDPOINTS[0], "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels");
         assert_eq!(QUOTA_SUMMARY_ENDPOINTS[0], "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary");
+    }
+
+    #[test]
+    fn classic_summary_window_field_is_still_accepted() {
+        let summary: QuotaSummaryResponse = serde_json::from_value(json!({
+            "groups": [{"displayName": "Gemini", "buckets": [
+                {"bucketId": "gemini-weekly", "window": "weekly", "remainingFraction": 0.5}
+            ]}]
+        }))
+        .unwrap();
+        let groups = into_quota_groups(summary.groups);
+        assert_eq!(groups[0].buckets[0].window, "weekly");
+        assert_eq!(groups[0].buckets[0].remaining_fraction, 0.5);
     }
 }

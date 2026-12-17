@@ -30,9 +30,12 @@ New OAuth logins default to the built-in `antigravity_unified` client, which
 uses the same PKCE flow and fixed `https://antigravity.google/oauth-callback`
 redirect as `agy login --no-browser`. That page displays the raw authorization
 code, so paste the displayed code or the complete callback URL to finish.
-Accounts saved with that client write the Unified slot and keep the marker.
-Accounts saved with the classic client still write the legacy slot, clear the
-marker and remove any stale Unified credential. Each account keeps the OAuth
+Accounts saved with that client write the Unified slot and keep the marker, and
+their quota refresh reads grouped limits from the AICode `fetchQuotaStatus`
+endpoint and plan name from `fetchLicenses`. Accounts saved with the classic
+client still write the legacy slot, clear the marker and remove any stale
+Unified credential; their quota and plan still come from the Cloud Code
+endpoints. Each account keeps the OAuth
 client key it was created with, so existing accounts and imports keep their
 flow; `ANTIGRAVITY_OAUTH_CLIENT_KEY=antigravity_enterprise` keeps new logins on
 the classic client.
