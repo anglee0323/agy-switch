@@ -31,6 +31,7 @@ pub mod project_resolver;
 pub mod quota;
 pub mod quota_refresh;
 pub mod tray;
+pub(crate) mod unified_credentials;
 pub mod version;
 
 // Re-export commonly used functions to the top level of the modules namespace for easy external calling

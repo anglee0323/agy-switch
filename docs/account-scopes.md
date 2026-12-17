@@ -23,6 +23,15 @@ that process can retain the previous session after the window closes. Unverifiab
 Hub ownership or a failed close blocks the write. This does not establish live
 switching acceptance on every Antigravity version or platform.
 
+Antigravity 2.40+ may create `~/.gemini/antigravity-unified-session` when signed in
+through its Unified Google flow. While that marker exists, the App reads
+`gemini:antigravity-unified` and ignores the legacy `gemini:antigravity` slot this
+project writes. After a successful shared credential write, Switch removes the
+marker and the stale Unified credential so the App starts on the legacy slot.
+Because agy-switch issues tokens through its classic OAuth client, accounts that
+Antigravity requires to use the Unified OAuth client must sign in again through
+that flow.
+
 The account page and native menu switch App and CLI together without a client
 selector. Explicit IDE switching remains available through the management CLI
 and smart-switch policy. Selections are recorded separately; a saved selection

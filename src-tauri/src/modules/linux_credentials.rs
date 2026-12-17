@@ -192,6 +192,26 @@ pub fn read() -> Result<String, String> {
     })
 }
 
+/// Delete all keyring entries stored under the `gemini` service and `account`.
+pub fn delete_account(account: &str) -> Result<(), String> {
+    let account = account.to_owned();
+    run(async move {
+        let service = connect().await?;
+        let attrs = HashMap::from([("service", "gemini"), ("username", account.as_str())]);
+        for collection in collections(&service).await? {
+            collection.unlock().await.map_err(describe)?;
+            for item in collection
+                .search_items(attrs.clone())
+                .await
+                .map_err(describe)?
+            {
+                item.delete().await.map_err(describe)?;
+            }
+        }
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

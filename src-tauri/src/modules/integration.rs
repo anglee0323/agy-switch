@@ -1,4 +1,4 @@
-use crate::modules::{cli_credentials, db, device, process};
+use crate::modules::{cli_credentials, db, device, process, unified_credentials};
 use std::fs;
 #[cfg(target_os = "macos")]
 use std::process::Command;
@@ -393,11 +393,76 @@ pub(crate) fn write_to_system_keyring(
         format!("System credential store was updated, but agy session sync failed: {error}")
     })?;
 
+    clear_unified_session()?;
+
     crate::modules::logger::log_info(
         "[Desktop] Successfully wrote token to system credential store.",
     );
 
     Ok(())
+}
+
+/// agy-switch writes the classic credential slot. Antigravity 2.40+ ignores it
+/// while the Unified session marker exists, so clear that marker (and the stale
+/// Unified credential) to keep the App on the slot updated above.
+fn clear_unified_session() -> Result<(), String> {
+    let Some(home) = dirs::home_dir() else {
+        return Ok(());
+    };
+    if !unified_credentials::clear_session(&home)? {
+        return Ok(());
+    }
+    crate::modules::logger::log_info(
+        "[Desktop] Cleared Antigravity Unified session marker to use the legacy credential slot.",
+    );
+    delete_platform_credential(unified_credentials::UNIFIED_ACCOUNT).map_err(|error| {
+        format!("Unified session marker was cleared, but its credential removal failed: {error}")
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn delete_platform_credential(account: &str) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+
+    #[link(name = "advapi32")]
+    extern "system" {
+        fn CredDeleteW(target_name: *const u16, type_: u32, flags: u32) -> i32;
+    }
+
+    let target = format!("gemini:{account}");
+    let target_wide: Vec<u16> = std::ffi::OsStr::new(&target)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    const ERROR_NOT_FOUND: i32 = 1168;
+    unsafe {
+        if CredDeleteW(target_wide.as_ptr(), 1, 0) == 0 {
+            let error = std::io::Error::last_os_error();
+            if error.raw_os_error() != Some(ERROR_NOT_FOUND) {
+                return Err(format!("Windows CredDeleteW failed for {target}: {error}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn delete_platform_credential(account: &str) -> Result<(), String> {
+    // A missing item is already the desired end state.
+    let _ = Command::new("security")
+        .args(["delete-generic-password", "-s", "gemini", "-a", account])
+        .output();
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn delete_platform_credential(account: &str) -> Result<(), String> {
+    crate::modules::linux_credentials::delete_account(account)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+fn delete_platform_credential(_account: &str) -> Result<(), String> {
+    Err("Keyring deletion is not supported on this operating system".to_string())
 }
 
 /// 辅助方法：从宿主操作系统的 Keychain/Credentials Manager 读取 Token
