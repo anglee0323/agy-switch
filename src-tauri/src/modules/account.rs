@@ -1606,6 +1606,7 @@ pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppR
             &account.token.access_token,
             &account.email,
             cached_project_id,
+            account.token.oauth_client_key.as_deref(),
         )
         .await;
 
@@ -1701,6 +1702,7 @@ pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppR
                         &new_token.access_token,
                         &account.email,
                         retry_cached_project_id,
+                        new_token.oauth_client_key.as_deref(),
                     )
                     .await;
 

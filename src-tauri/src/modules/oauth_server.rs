@@ -168,44 +168,11 @@ async fn receive_oauth_code() -> Result<(String, String, String, String), String
     Ok((result?, redirect_uri, client_key, code_verifier))
 }
 
-async fn ensure_oauth_flow_prepared(
-    app_handle: Option<tauri::AppHandle>,
-    requested_client_key: Option<String>,
-) -> Result<String, String> {
-    if let Ok(mut state) = get_oauth_flow_state().lock() {
-        if let Some(s) = state.as_mut() {
-            if let Some(requested_key) = requested_client_key.as_ref() {
-                if s.client_key != requested_key.to_ascii_lowercase() {
-                    let _ = s.cancel_tx.send(true);
-                    *state = None;
-                }
-            }
-        }
-    }
-
-    // Return URL if flow already exists and is still "fresh" (receiver hasn't been taken)
-    if let Ok(mut state) = get_oauth_flow_state().lock() {
-        if let Some(s) = state.as_mut() {
-            if s.code_rx.is_some() && Instant::now() < s.expires_at {
-                return Ok(s.auth_url.clone());
-            } else {
-                // Flow is already "in progress" (rx taken), but user requested a NEW one.
-                // Force cancel the old one to allow a new attempt.
-                let _ = s.cancel_tx.send(true);
-                *state = None;
-            }
-        }
-    }
-
-    // Create loopback listeners.
-    // Some browsers resolve `localhost` to IPv6 (::1). To avoid "localhost refused connection",
-    // we try to listen on BOTH IPv6 and IPv4 with the same port when possible.
+/// Bind the classic loopback callback on localhost. Some browsers resolve
+/// `localhost` to IPv6, so both stacks are bound to the same port when possible.
+async fn bind_loopback_callback() -> Result<(Option<TcpListener>, Option<TcpListener>, String), String> {
     let mut ipv4_listener: Option<TcpListener> = None;
     let mut ipv6_listener: Option<TcpListener> = None;
-
-    // Prefer creating one listener on an ephemeral port first, then bind the other stack to same port.
-    // If both are available -> use `http://localhost:<port>` as redirect URI.
-    // If only one is available -> use an explicit IP to force correct stack.
     let port: u16;
     match TcpListener::bind("[::1]:0").await {
         Ok(l6) => {
@@ -249,7 +216,6 @@ async fn ensure_oauth_flow_prepared(
 
     let has_ipv4 = ipv4_listener.is_some();
     let has_ipv6 = ipv6_listener.is_some();
-
     let redirect_uri = if has_ipv4 && has_ipv6 {
         format!("http://localhost:{}/oauth-callback", port)
     } else if has_ipv4 {
@@ -257,13 +223,52 @@ async fn ensure_oauth_flow_prepared(
     } else {
         format!("http://[::1]:{}/oauth-callback", port)
     };
+    Ok((ipv4_listener, ipv6_listener, redirect_uri))
+}
+
+async fn ensure_oauth_flow_prepared(
+    app_handle: Option<tauri::AppHandle>,
+    requested_client_key: Option<String>,
+) -> Result<String, String> {
+    if let Ok(mut state) = get_oauth_flow_state().lock() {
+        if let Some(s) = state.as_mut() {
+            if let Some(requested_key) = requested_client_key.as_ref() {
+                if s.client_key != requested_key.to_ascii_lowercase() {
+                    let _ = s.cancel_tx.send(true);
+                    *state = None;
+                }
+            }
+        }
+    }
+
+    // Return URL if flow already exists and is still "fresh" (receiver hasn't been taken)
+    if let Ok(mut state) = get_oauth_flow_state().lock() {
+        if let Some(s) = state.as_mut() {
+            if s.code_rx.is_some() && Instant::now() < s.expires_at {
+                return Ok(s.auth_url.clone());
+            } else {
+                // Flow is already "in progress" (rx taken), but user requested a NEW one.
+                // Force cancel the old one to allow a new attempt.
+                let _ = s.cancel_tx.send(true);
+                *state = None;
+            }
+        }
+    }
+
+    // The Unified client redirects to antigravity.google and accepts the pasted
+    // callback URL; only the classic client binds a loopback listener.
+    let (ipv4_listener, ipv6_listener, redirect_uri) =
+        match oauth::callback_mode(requested_client_key.as_deref())? {
+            oauth::OAuthCallbackMode::External(uri) => (None, None, uri.to_string()),
+            oauth::OAuthCallbackMode::Loopback => bind_loopback_callback().await?,
+        };
 
     let state_str = uuid::Uuid::new_v4().to_string();
     let mut verifier_bytes = [0u8; 32];
     SystemRandom::new().fill(&mut verifier_bytes).map_err(|_| "OAuth random generation failed")?;
     let code_verifier = URL_SAFE_NO_PAD.encode(verifier_bytes);
     let code_challenge = URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256, code_verifier.as_bytes()));
-    let (auth_url, resolved_client_key) = oauth::get_auth_url_with_client(
+    let (auth_url, resolved_client_key, redirect_uri) = oauth::prepare_auth_url(
         &redirect_uri,
         &state_str,
         &code_challenge,
@@ -372,9 +377,28 @@ pub fn submit_oauth_callback(callback_url: &str) -> Result<(), String> {
 fn manual_callback_result(callback: &str, redirect: &str, state: &str) -> Result<Result<String, String>, String> {
     // A stable identifier; the dialog shows the localized instruction.
     const INVALID_CALLBACK: &str = "oauth_invalid_callback";
-    if callback.len() > 8192 { return Err(INVALID_CALLBACK.into()); }
-    let url = Url::parse(callback).map_err(|_| INVALID_CALLBACK)?;
+    let callback = callback.trim();
+    if callback.is_empty() || callback.len() > 8192 { return Err(INVALID_CALLBACK.into()); }
     let expected = Url::parse(redirect).map_err(|_| INVALID_CALLBACK)?;
+
+    // The antigravity.google authorization page displays the raw authorization
+    // code ("copy this code") instead of returning to the app. Accept that code
+    // for the external Unified redirect; PKCE and redirect_uri still bind it to
+    // this flow.
+    if !callback.contains("://") {
+        let external_unified = expected.host_str() == Some("antigravity.google")
+            && expected.path() == "/oauth-callback";
+        let valid_code_text = callback.len() >= 8
+            && callback.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'_' | b'-' | b'.' | b'~' | b'+' | b'=')
+            });
+        if external_unified && valid_code_text {
+            return Ok(Ok(callback.to_string()));
+        }
+        return Err(INVALID_CALLBACK.into());
+    }
+
+    let url = Url::parse(callback).map_err(|_| INVALID_CALLBACK)?;
     if url.origin() != expected.origin() || !url.username().is_empty() || url.password().is_some() {
         return Err(INVALID_CALLBACK.into());
     }
@@ -393,6 +417,34 @@ mod tests {
         assert!(manual_callback_result(&accepted, redirect, "different-fixture-state").is_err());
         assert!(manual_callback_result("fixture-code", redirect, "fixture-state").is_err());
         assert!(manual_callback_result(&format!("{redirect}?code=fixture-code"), redirect, "fixture-state").is_err());
+    }
+
+    #[test]
+    fn unified_callback_requires_the_antigravity_redirect_origin() {
+        let redirect = "https://antigravity.google/oauth-callback";
+        let accepted = "https://antigravity.google/oauth-callback?state=fixture-state&code=fixture-unified&scope=fixture";
+        assert_eq!(manual_callback_result(accepted, redirect, "fixture-state").unwrap().unwrap(), "fixture-unified");
+        assert!(manual_callback_result(accepted, redirect, "different-state").is_err());
+        assert!(manual_callback_result(
+            "https://example.invalid/oauth-callback?state=fixture-state&code=fixture-code",
+            redirect,
+            "fixture-state"
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn unified_page_code_is_accepted_but_garbage_is_not() {
+        let redirect = "https://antigravity.google/oauth-callback";
+        assert_eq!(
+            manual_callback_result(" 4/0Abco6Ul_-FNAOtrGfv9GCFr_qt7iPKIHW_5Z1qedpCuHiI0Nl7EXEp-eFI8whbRBDEYvVg \n", redirect, "fixture-state")
+                .unwrap()
+                .unwrap(),
+            "4/0Abco6Ul_-FNAOtrGfv9GCFr_qt7iPKIHW_5Z1qedpCuHiI0Nl7EXEp-eFI8whbRBDEYvVg"
+        );
+        for invalid in ["", "short", "code with spaces", "https://example.invalid/oauth-callback?code=x"] {
+            assert!(manual_callback_result(invalid, redirect, "fixture-state").is_err(), "accepted {invalid:?}");
+        }
     }
 
     async fn fixture(lifetime: Duration) -> (std::net::SocketAddr, mpsc::Receiver<Result<String, String>>, watch::Sender<bool>, tokio::task::JoinHandle<()>) {

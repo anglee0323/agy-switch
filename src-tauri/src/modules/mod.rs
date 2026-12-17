@@ -12,6 +12,7 @@ pub(crate) mod app_state_recovery;
 pub(crate) mod app_metadata_macos;
 pub mod cli_credentials;
 pub mod config;
+pub(crate) mod credential_store;
 pub mod db;
 pub mod device;
 pub mod i18n;
@@ -31,6 +32,7 @@ pub mod project_resolver;
 pub mod quota;
 pub mod quota_refresh;
 pub mod tray;
+pub(crate) mod unified_credentials;
 pub mod version;
 
 // Re-export commonly used functions to the top level of the modules namespace for easy external calling
