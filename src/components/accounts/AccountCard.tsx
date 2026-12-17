@@ -1,6 +1,6 @@
 import { weeklyQuotaItems, modelQuotaForWindow, modelQuotaPoolKind } from '../../utils/menuBarQuota';
 import { useMemo } from 'react';
-import { Download, ArrowRightLeft, RefreshCw, Trash2, Lock, Ban, Diamond, Gem, Circle, Sparkles, Tag, Clock, GripVertical, BrainCircuit, CheckCircle2, Activity } from 'lucide-react';
+import { Download, ArrowRightLeft, RefreshCw, Trash2, Lock, Ban, Diamond, Gem, Circle, Sparkles, Tag, Clock, GripVertical, BrainCircuit, CheckCircle2, Activity, KeyRound } from 'lucide-react';
 import { Account } from '../../types/account';
 import { cn } from '../../utils/cn';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +10,7 @@ import { getDisplayQuotaModels } from '../../config/modelConfig';
 import { getValidationBlockedStatusLabel } from './accountValidationStatus';
 import AccountSelection from './AccountSelection';
 import { getAccountTier } from '../../utils/accountTier';
+import { needsReauth } from '../../utils/accountScope';
 import type { BucketValuation } from '../../utils/quotaValuation';
 import { findBucketForWeekly, findBucketFor5h, formatValuationDisplay, formatValuationStructured } from '../../utils/quotaValuation';
 
@@ -185,6 +186,15 @@ function AccountCard({
                                 <span className="px-1.5 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 text-[9px] font-bold flex items-center gap-1 shadow-sm border border-amber-200/50">
                                     <Clock className="w-2.5 h-2.5" />
                                     {validationBlockedLabel.toUpperCase()}
+                                </span>
+                            )}
+                            {needsReauth(account) && (
+                                <span
+                                    title={t('accounts.needs_reauth_tooltip')}
+                                    className="px-1.5 py-0.5 rounded-md bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 text-[9px] font-bold flex items-center gap-1 shadow-sm border border-red-200/50 cursor-help"
+                                >
+                                    <KeyRound className="w-2.5 h-2.5" />
+                                    {t('accounts.needs_reauth').toUpperCase()}
                                 </span>
                             )}
                         </div>

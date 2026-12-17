@@ -64,6 +64,24 @@ to exactly one category. OAuth login already attempts a quota refresh; a failed 
 incomplete plan observation stays unknown across restarts until a later refresh
 reports it.
 
+## Accounts without the aicode permission
+
+Antigravity 2.39 and later sign a personal account out right after launch when
+its token was authorized without `https://www.googleapis.com/auth/aicode`. A
+refresh token keeps the scopes granted at consent, so refreshing cannot add the
+permission; the account has to be authorized again. New Google authorizations
+request it.
+
+agy-switch records the scopes Google reports for each token: from the token
+response when an access token is issued or refreshed, and for older saved accounts
+once from Google's public `tokeninfo` endpoint during a quota refresh. An account
+whose recorded scopes lack aicode shows a Re-auth badge in the list and cards, a
+Re-auth filter appears, and `accounts list` and the terminal picker mark it
+`[re-auth required]`. Smart switching skips it. Add the account again with Google
+authorization to clear the mark. Accounts whose scopes are not recorded yet, GCP
+ToS accounts and Unified Google Session tokens (`flexible-api` scope) are never
+flagged.
+
 OAuth loopback callbacks accept fragmented HTTP headers and tolerate unrelated
 requests or browser preconnections. Only a callback with the matching state can
 complete the flow. Individual reads and the five-minute flow are bounded;

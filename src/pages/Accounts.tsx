@@ -31,8 +31,9 @@ import { format } from "date-fns";
 import { saveAccountExport, fetchAccountQuota } from "../services/accountService";
 import type { Account } from "../types/account";
 import { getAccountTier, type AccountTier } from "../utils/accountTier";
+import { needsReauth } from "../utils/accountScope";
 
-type FilterType = "all" | AccountTier;
+type FilterType = "all" | AccountTier | "reauth";
 type ViewMode = "list" | "grid";
 export type QuotaWindow = "5h" | "weekly";
 
@@ -207,15 +208,19 @@ function Accounts() {
 
   // 计算各筛选状态下的数量 (基于搜索结果)
   const filterCounts = useMemo(() => {
-    const counts = { all: searchedAccounts.length, pro: 0, ultra: 0, free: 0, unknown: 0 };
-    searchedAccounts.forEach(account => { counts[getAccountTier(account)]++; });
+    const counts = { all: searchedAccounts.length, pro: 0, ultra: 0, free: 0, unknown: 0, reauth: 0 };
+    searchedAccounts.forEach(account => {
+      counts[getAccountTier(account)]++;
+      if (needsReauth(account)) counts.reauth++;
+    });
     return counts;
   }, [searchedAccounts]);
 
   // 过滤和搜索最终结果
   const filteredAccounts = useMemo(() => {
-    return filter === "all" ? searchedAccounts
-      : searchedAccounts.filter(account => getAccountTier(account) === filter);
+    if (filter === "all") return searchedAccounts;
+    if (filter === "reauth") return searchedAccounts.filter(needsReauth);
+    return searchedAccounts.filter(account => getAccountTier(account) === filter);
   }, [searchedAccounts, filter]);
 
   // Pagination Logic
@@ -671,6 +676,28 @@ function Accounts() {
                   : "bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
               )}>
                 {filterCounts.unknown}
+              </span>
+            </button>
+          )}
+          {(filterCounts.reauth > 0 || filter === 'reauth') && (
+            <button
+              className={cn(
+                "px-2 md:px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1 md:gap-1.5 whitespace-nowrap shrink-0",
+                filter === 'reauth'
+                  ? "bg-white dark:bg-base-100 text-red-600 dark:text-red-400 shadow-sm ring-1 ring-black/5"
+                  : "text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-white/40"
+              )}
+              onClick={() => setFilter('reauth')}
+              title={t('accounts.needs_reauth_tooltip')}
+            >
+              <span className="hidden md:inline">{t('accounts.needs_reauth')}</span>
+              <span className={cn(
+                "px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors",
+                filter === 'reauth'
+                  ? "bg-red-100 dark:bg-red-500/20 text-red-600 dark:text-red-400"
+                  : "bg-red-100/70 dark:bg-red-900/30 text-red-600 dark:text-red-400"
+              )}>
+                {filterCounts.reauth}
               </span>
             </button>
           )}
