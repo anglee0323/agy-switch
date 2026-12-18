@@ -67,8 +67,13 @@ reports it.
 OAuth loopback callbacks accept fragmented HTTP headers and tolerate unrelated
 requests or browser preconnections. Only a callback with the matching state can
 complete the flow. Individual reads and the five-minute flow are bounded;
-cancelling releases listeners and pending reads. Manual code submission remains
-available. Logs do not include callback request text or token fragments.
+cancelling releases listeners and pending reads. Logs do not include callback
+request text or token fragments.
+
+To sign in on another device, copy the
+authorization URL without clicking Start OAuth. Keep the dialog open and paste
+the full callback URL into the same dialog within five minutes of link creation.
+If the session expires, select **New URL** and repeat sign-in with the new link.
 
 ## Export and restore
 
