@@ -66,18 +66,27 @@ pub(crate) fn pricing_keys(model: &str) -> (String, Option<String>) {
     static GEMINI: OnceLock<regex::Regex> = OnceLock::new();
     let exact = TOKENS.get_or_init(|| regex::Regex::new(r"[a-z]+|[0-9]+").unwrap())
         .find_iter(model).map(|token| token.as_str()).collect::<Vec<_>>().join("-");
-    let pattern = GEMINI.get_or_init(|| regex::Regex::new(r"^gemini-([0-9]+(?:-[0-9]+)*)-(flash(?:-lite)?|pro|argon|carbon|hydrogen|neon)(?:-(.*))?$").unwrap());
+    let pattern = GEMINI.get_or_init(|| regex::Regex::new(r"^gemini-(?:([0-9]+(?:-[0-9]+)*)-)?(flash(?:-lite)?|pro|argon|carbon|hydrogen|neon|helium)(?:-(.*))?$").unwrap());
     if let Some(gemini) = pattern.captures(&exact) {
-        let suffix: Vec<_> = gemini.get(3).map(|value| value.as_str().split('-').collect()).unwrap_or_default();
-        let distinct_variant = suffix.iter().any(|token| ["lite", "image", "vision", "audio", "tts", "live", "embedding", "embeddings", "robotics", "native"].contains(token));
-        let mut experimental = false;
-        let alias = !distinct_variant && suffix.iter().all(|token| {
-            if ["exp", "experimental", "preview", "test"].contains(token) { experimental = true; }
-            experimental || (token.len() == 1 && token.as_bytes()[0].is_ascii_lowercase())
-                || ["high", "medium", "low", "minimal", "thinking", "tiered", "xhigh", "extra"].contains(token)
-        });
-        let base = alias.then(|| format!("gemini-{}-{}", &gemini[1], &gemini[2]));
-        return (exact, base);
+        let version = gemini.get(1).map(|m| m.as_str());
+        let family = &gemini[2];
+        let is_element_family = ["argon", "carbon", "hydrogen", "neon", "helium"].contains(&family);
+        if version.is_some() || is_element_family {
+            let suffix: Vec<_> = gemini.get(3).map(|value| value.as_str().split('-').collect()).unwrap_or_default();
+            let distinct_variant = suffix.iter().any(|token| ["lite", "image", "vision", "audio", "tts", "live", "embedding", "embeddings", "robotics", "native"].contains(token));
+            let mut experimental = false;
+            let alias = !distinct_variant && suffix.iter().all(|token| {
+                if ["exp", "experimental", "preview", "test"].contains(token) { experimental = true; }
+                experimental || (token.len() == 1 && token.as_bytes()[0].is_ascii_lowercase())
+                    || ["high", "medium", "low", "minimal", "thinking", "tiered", "xhigh", "extra"].contains(token)
+            });
+            let base = alias.then(|| match version {
+                Some(v) => format!("gemini-{v}-{family}"),
+                None if family == "helium" => "gemini-helium".to_string(),
+                None => format!("gemini-4-{family}"),
+            });
+            return (exact, base);
+        }
     }
     let name: String = model.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     // Effort tiers and thinking use the same model's token rates. Keep the
