@@ -30,7 +30,8 @@ fn build_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             .unwrap_or(&texts.no_account)
     );
     let now = chrono::Utc::now().timestamp();
-    let quota_lines = modules::menu_bar_projection::saved_quota_lines(current, now, config.refresh_interval, &config.language);
+    let freshness = config.auto_refresh.then_some(config.refresh_interval);
+    let quota_lines = modules::menu_bar_projection::saved_quota_lines(current, now, freshness, &config.language);
     let menu = Menu::new(app)?;
     menu.append(&MenuItem::with_id(
         app,

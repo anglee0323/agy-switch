@@ -30,7 +30,7 @@ struct MenuSession {
     quotas: Vec<AccountQuotaWidgets>,
     aggregates: Vec<AggregateWidgets>,
     preferences: MenuBarPreferences,
-    freshness_minutes: i32,
+    freshness_minutes: Option<i32>,
     reserve: u8,
     busy: bool,
 }
@@ -400,7 +400,7 @@ struct AccountQuotaWidgets {
     argon: Option<(Retained<QuotaBar>, Retained<NSTextField>, Retained<NSTextField>)>,
 }
 impl AccountQuotaWidgets {
-    fn apply(&self, account: Option<&DashboardEntry>, windows: [[Option<f64>; 2]; 2], now: i64, zh: bool, freshness_minutes: i32) {
+    fn apply(&self, account: Option<&DashboardEntry>, windows: [[Option<f64>; 2]; 2], now: i64, zh: bool, freshness_minutes: Option<i32>) {
         let disabled = account.is_some_and(|account| account.disabled);
         let windows = if disabled { [[Some(0.0); 2]; 2] } else { windows };
         for (period, row) in &self.rows {
@@ -447,7 +447,7 @@ impl MenuSession {
         }
     }
 }
-fn account_item(menu: &NSMenu, app: &tauri::AppHandle, account: &DashboardEntry, windows: [[Option<f64>; 2]; 2], preferences: &MenuBarPreferences, freshness_minutes: i32, busy: bool, zh: bool, targets: &mut Vec<Retained<MenuAction>>, marker: MainThreadMarker) -> (Option<AccountControls>, AccountQuotaWidgets) {
+fn account_item(menu: &NSMenu, app: &tauri::AppHandle, account: &DashboardEntry, windows: [[Option<f64>; 2]; 2], preferences: &MenuBarPreferences, freshness_minutes: Option<i32>, busy: bool, zh: bool, targets: &mut Vec<Retained<MenuAction>>, marker: MainThreadMarker) -> (Option<AccountControls>, AccountQuotaWidgets) {
     let (primary, secondary) = projection::identity_parts(account, preferences);
     let title = if preferences.display_scope == MenuBarQuotaScope::All || secondary.is_empty() { primary.clone() } else { format!("{primary}   {secondary}") };
     let periods: Vec<_> = (0..2).filter(|period| if *period == 0 { preferences.show_session } else { preferences.show_weekly }).collect();
@@ -594,7 +594,8 @@ fn show(app: tauri::AppHandle, config: AppConfig, snapshot: Option<DashboardSnap
     let now = chrono::Utc::now().timestamp();
     let preferences = &config.menu_bar;
     let accounts: Vec<_> = snapshot.as_ref().map(|snapshot| snapshot.accounts.iter().filter(|account| projection::visible_account(account, preferences, now)).collect()).unwrap_or_default();
-    let windows: Vec<_> = accounts.iter().map(|account| projection::account_windows(account, now, config.refresh_interval)).collect();
+    let freshness_minutes = config.auto_refresh.then_some(config.refresh_interval);
+    let windows: Vec<_> = accounts.iter().map(|account| projection::account_windows(account, now, freshness_minutes)).collect();
     let scope = config.menu_bar.quota_scope;
     let scope_name = match scope { crate::models::config::MenuBarQuotaScope::All => if zh { "Gemini 与 Claude/GPT" } else { "Gemini / Claude & GPT" }, crate::models::config::MenuBarQuotaScope::Gemini => if zh { "Gemini 系列" } else { "Gemini" }, crate::models::config::MenuBarQuotaScope::Other => if zh { "Claude 和 GPT 系列" } else { "Claude & GPT" } };
     let header = section(marker, 34.0);
@@ -634,7 +635,7 @@ fn show(app: tauri::AppHandle, config: AppConfig, snapshot: Option<DashboardSnap
     let mut controls = Vec::new();
     let mut quotas = Vec::new();
     for (account, windows) in accounts.iter().zip(windows) {
-        let (control, widgets) = account_item(&menu, &app, account, windows, preferences, config.refresh_interval, busy, zh, &mut targets, marker);
+        let (control, widgets) = account_item(&menu, &app, account, windows, preferences, freshness_minutes, busy, zh, &mut targets, marker);
         if let Some(control) = control { controls.push(control); }
         quotas.push(widgets);
     }
@@ -660,7 +661,7 @@ fn show(app: tauri::AppHandle, config: AppConfig, snapshot: Option<DashboardSnap
     standard_item(&menu, &app, "GitHub ↗", Action::Github, true, "", preferences.show_icons, zh, &mut targets, marker);
     standard_item(&menu, &app, if zh { "退出" } else { "Quit" }, Action::Quit, true, "q", preferences.show_icons, zh, &mut targets, marker);
     SESSION.with(|session| *session.borrow_mut() = Some(MenuSession { zh, _targets: targets, controls, identity_summary: count, usage, quotas, aggregates,
-        preferences: preferences.clone(), freshness_minutes: config.refresh_interval, reserve, busy }));
+        preferences: preferences.clone(), freshness_minutes, reserve, busy }));
     ACTIVE.with(|active| *active.borrow_mut() = Some(menu.clone()));
     let refresh = MenuRefresh::alloc(marker).set_ivars(MenuRefreshState { updates, ticket, started });
     let refresh: Retained<MenuRefresh> = unsafe { msg_send![super(refresh), init] };

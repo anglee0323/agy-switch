@@ -139,7 +139,8 @@ export default function MenuBarDashboard() {
     const observer = new ResizeObserver(measure); observer.observe(element); measure();
     return () => observer.disconnect();
   }, [detail, loading, snapshot, preferences.display_scope, preferences.show_weekly]);
-  const accounts = useMemo(() => (snapshot?.accounts || []).map(account => menuBarAccount(account, now, config?.refresh_interval)).filter(view => !preferences.hide_unavailable || view.switchable), [snapshot, now, config?.refresh_interval, preferences.hide_unavailable]);
+  const quotaFreshness = config?.auto_refresh === false ? null : config?.refresh_interval;
+  const accounts = useMemo(() => (snapshot?.accounts || []).map(account => menuBarAccount(account, now, quotaFreshness)).filter(view => !preferences.hide_unavailable || view.switchable), [snapshot, now, quotaFreshness, preferences.hide_unavailable]);
   const threshold = lowQuota.config?.reserve_percentage ?? config?.quota_protection.threshold_percentage ?? 10;
   const aggregate = (window: QuotaWindow) => aggregateMenuBar(accounts, scope, window, threshold);
   const pageCount = Math.max(1, Math.ceil(accounts.length / capacity));
