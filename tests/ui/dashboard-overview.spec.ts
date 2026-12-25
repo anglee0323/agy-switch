@@ -5,7 +5,7 @@ import { makeDashboardSnapshot } from './dashboard-overview-fixture';
 const originalCards = ['total_tokens', 'input_tokens', 'output_tokens', 'cache_hit_rate', 'api_cost', 'first_text_latency', 'body_speed'];
 const newCards = ['account_status', 'aggregate_quota', 'average_input'];
 const allCards = [...originalCards, ...newCards];
-async function setup(page: Page, cards = allCards, language = 'zh', withModels = false, quotaScope = 'all', withArgon = false) {
+async function setup(page: Page, cards = allCards, language = 'zh', withModels = false, quotaScope = 'all', withArgon = false, autoRefresh = true) {
     const install = (snapshot: ReturnType<typeof makeDashboardSnapshot>, withModels: boolean, withArgon: boolean) => {
         if (withArgon) snapshot.accounts[0].quota.groups.push({ display_name: 'Gemini 4 Argon', buckets: [{ bucket_id: 'gemini-argon-wtu-weekly', window: 'weekly', remaining_fraction: .1, reset_time: new Date(Date.now() + 86400000).toISOString() }] });
         const w = window as any, original = w.__TAURI_INTERNALS__.invoke;
@@ -25,7 +25,7 @@ async function setup(page: Page, cards = allCards, language = 'zh', withModels =
             return original(command, args);
         };
     };
-    await page.addInitScript({ content: `(${setupSettingsFixture.toString()})(${JSON.stringify({ language, dashboardCards: cards, quotaScope })});(${install.toString()})((${makeDashboardSnapshot.toString()})(Date.now()),${withModels},${withArgon});` });
+    await page.addInitScript({ content: `(${setupSettingsFixture.toString()})(${JSON.stringify({ language, dashboardCards: cards, quotaScope, autoRefresh })});(${install.toString()})((${makeDashboardSnapshot.toString()})(Date.now()),${withModels},${withArgon});` });
     await page.goto('/');
 }
 
@@ -240,6 +240,15 @@ test('elapsed freshness expires displayed quota instead of retaining old values'
     await page.clock.fastForward(16 * 60_000);
     await expect(page.locator('[data-dashboard-card="account_status"]')).toContainText('可用 0，低额 0，不可用 1，未知 4');
     await expect(page.locator('[data-dashboard-card="aggregate_quota"] [data-quota-window="5h"]')).toContainText('—');
+});
+
+test('manual quota observations stay visible after refresh interval when auto_refresh is off', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-10-06T00:00:00Z') });
+    await setup(page, newCards, 'zh', false, 'all', false, false);
+    await expect(page.locator('[data-dashboard-card="account_status"]')).toContainText('可用 3');
+    await page.clock.fastForward(60 * 60_000);
+    await expect(page.locator('[data-dashboard-card="account_status"]')).toContainText('可用 3');
+    await expect(page.locator('[data-dashboard-card="aggregate_quota"] [data-quota-window="5h"]')).toContainText('60%');
 });
 
 test('leaving dashboard ignores an old read; returning uses new observations', async ({ page }) => {

@@ -4,7 +4,7 @@ import { DEFAULT_MENU_BAR_PREFERENCES, type MenuBarPreferences } from '../types/
 
 /** Read-only projection of the same cached quota observations used by the menu.
  * Unknown observations are never counted as zero or as a failed login. */
-export function dashboardOverview(snapshot: DashboardSnapshot, preferences: MenuBarPreferences, now: number, staleMinutes = 15, reserve = 10) {
+export function dashboardOverview(snapshot: DashboardSnapshot, preferences: MenuBarPreferences, now: number, staleMinutes: number | null = 15, reserve = 10) {
     const families: QuotaFamily[] = preferences.quota_scope === 'all' ? ['gemini', 'other'] : [preferences.quota_scope];
     const threshold = Number.isFinite(reserve) && reserve >= 1 && reserve <= 99 ? reserve : 10;
     const views = snapshot.accounts.map(account => menuBarAccount(account, now, staleMinutes));

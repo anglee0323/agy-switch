@@ -316,9 +316,10 @@ function Dashboard() {
     const { t, i18n } = useTranslation();
     const locale = i18n.resolvedLanguage === 'zh' ? 'zh-CN' : 'en-US';
     const quotaPreferences = useMemo(() => ({ ...DEFAULT_MENU_BAR_PREFERENCES, ...config?.menu_bar }), [config?.menu_bar]);
+    const quotaFreshness = config?.auto_refresh === false ? null : config?.refresh_interval;
     const overview = useMemo(() => accountData.snapshot ? dashboardOverview(accountData.snapshot, quotaPreferences, accountData.now,
-        config?.refresh_interval, accountData.reserve ?? config?.quota_protection.threshold_percentage ?? 10) : null,
-    [accountData.snapshot, accountData.now, accountData.reserve, quotaPreferences, config?.refresh_interval, config?.quota_protection.threshold_percentage]);
+        quotaFreshness, accountData.reserve ?? config?.quota_protection.threshold_percentage ?? 10) : null,
+    [accountData.snapshot, accountData.now, accountData.reserve, quotaPreferences, quotaFreshness, config?.quota_protection.threshold_percentage]);
     const quotaScope = t(`local_dashboard.quota_scope_${quotaPreferences.quota_scope}`);
     const overviewUnavailable = t(accountData.failed ? 'local_dashboard.overview_failed' : accountData.loading ? 'local_dashboard.overview_loading' : 'local_dashboard.overview_unknown');
     const currencyMode = config?.quota_valuation?.currency ?? 'usd';
