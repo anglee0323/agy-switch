@@ -30,6 +30,7 @@ pub mod process;
 pub mod project_resolver;
 pub mod quota;
 pub mod quota_refresh;
+pub mod quota_warmup;
 pub mod tray;
 pub mod version;
 

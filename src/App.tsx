@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router/dom';
 import Layout from './components/layout/Layout';
 import Dashboard from './pages/Dashboard';
 import Accounts from './pages/Accounts';
+import Warmup from './pages/Warmup';
 import Settings from './pages/Settings';
 import MenuBarDashboard from './pages/MenuBarDashboard';
 import ThemeManager from './components/common/ThemeManager';
@@ -31,6 +32,10 @@ const router = createBrowserRouter([
       {
         path: 'accounts',
         element: <Accounts />,
+      },
+      {
+        path: 'warmup',
+        element: <Warmup />,
       },
       {
         path: 'settings',

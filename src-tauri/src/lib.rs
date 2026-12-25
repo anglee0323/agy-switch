@@ -260,12 +260,14 @@ pub fn run() {
         }))
         .manage(modules::desktop::DesktopRuntime::default())
         .manage(modules::auto_switch::Runtime::default())
+        .manage(modules::quota_warmup::WarmupRuntime::default())
         .setup(move |app| {
             info!("Setup starting...");
             #[cfg(target_os = "macos")]
             modules::desktop::install_dashboard_shortcut(app.handle())?;
             modules::auto_switch::start(app.handle().clone());
             modules::quota_refresh::start(app.handle().clone());
+            modules::quota_warmup::start(app.handle().clone());
             modules::account_sync::start(app.handle().clone());
             if tray_enabled {
                 match modules::tray::create_tray(app.handle()) {
@@ -338,6 +340,9 @@ pub fn run() {
             commands::get_data_dir_path,
             commands::show_main_window,
             modules::desktop::open_project_page,
+            modules::quota_warmup::get_warmup_state,
+            modules::quota_warmup::save_warmup_config,
+            modules::quota_warmup::start_quota_warmup,
             commands::set_window_theme,
             commands::update_account_label,
             commands::get_local_token_usage,
