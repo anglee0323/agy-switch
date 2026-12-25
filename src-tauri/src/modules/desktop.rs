@@ -497,6 +497,7 @@ pub fn open_app_page(app: tauri::AppHandle, page: String) -> Result<(), String> 
     let route = match page.as_str() {
         "dashboard" => "/",
         "accounts" => "/accounts",
+        "warmup" => "/warmup",
         "settings" => "/settings",
         _ => return Err("Unknown application page".into()),
     };
