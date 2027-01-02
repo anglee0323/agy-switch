@@ -327,15 +327,15 @@ fn sync_cli_session(
 }
 
 fn clear_unified_session(home: &std::path::Path) -> Result<(), String> {
-    if !unified_credentials::clear_session(home)? {
-        return Ok(());
+    if unified_credentials::clear_session(home)? {
+        crate::modules::logger::log_info(
+            "[Desktop] Cleared Antigravity Unified session marker to use the legacy credential slot.",
+        );
     }
-    crate::modules::logger::log_info(
-        "[Desktop] Cleared Antigravity Unified session marker to use the legacy credential slot.",
-    );
-    credential_store::delete(unified_credentials::ACCOUNT).map_err(|error| {
-        format!("Unified session marker was cleared, but its credential removal failed: {error}")
-    })
+    // `read_active` also selects a Unified credential that outlived its marker,
+    // so remove it even when the marker is already gone.
+    credential_store::delete(unified_credentials::ACCOUNT)
+        .map_err(|error| format!("Unified credential removal failed: {error}"))
 }
 
 /// Read the active shared App / CLI credential.
@@ -431,7 +431,7 @@ mod linux_tests {
             ),
         );
         write_to_system_keyring(&account, false).unwrap();
-        let app_payload = crate::modules::linux_credentials::read().unwrap();
+        let app_payload = crate::modules::linux_credentials::read("antigravity").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), app_payload);
 
         // An explicit CLI switch must leave the APP's active credential alone.
@@ -442,7 +442,7 @@ mod linux_tests {
             "fixture-cli-only"
         );
         assert_eq!(
-            crate::modules::linux_credentials::read().unwrap(),
+            crate::modules::linux_credentials::read("antigravity").unwrap(),
             app_payload
         );
 
@@ -452,7 +452,7 @@ mod linux_tests {
         let failure = write_to_system_keyring(&account, false).unwrap_err();
         assert!(failure.contains("Previous credentials were restored"));
         assert_eq!(
-            crate::modules::linux_credentials::read().unwrap(),
+            crate::modules::linux_credentials::read("antigravity").unwrap(),
             app_payload
         );
         assert!(path.is_dir());

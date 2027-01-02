@@ -18,6 +18,20 @@ pub(super) struct AccountView {
     #[serde(default)]
     pub is_current: bool,
     pub quota: Option<QuotaView>,
+    /// Personal token known to lack the aicode scope; computed after reading.
+    #[serde(default)]
+    pub needs_reauth: bool,
+    /// Only the non-secret scope fields of the saved token; never serialized.
+    #[serde(default, skip_serializing)]
+    token: Option<TokenScopeView>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct TokenScopeView {
+    #[serde(default)]
+    granted_scope: Option<String>,
+    #[serde(default)]
+    is_gcp_tos: bool,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -160,6 +174,13 @@ impl Snapshot {
                 index.current_account_id.as_ref()
             };
             account.is_current = selected == Some(&account.id);
+            account.needs_reauth = account.token.as_ref().is_some_and(|token| {
+                crate::models::token::needs_aicode_reauth(
+                    token.granted_scope.as_deref(),
+                    token.is_gcp_tos,
+                )
+            });
+            account.token = None;
             accounts.push(account);
         }
         Ok(Self {
@@ -215,6 +236,8 @@ impl AccountView {
                 " [disabled]"
             } else if self.validation_blocked {
                 " [verification required]"
+            } else if self.needs_reauth {
+                " [re-auth required]"
             } else {
                 ""
             }
@@ -324,6 +347,52 @@ mod tests {
         snapshot.accounts.push(copy);
         assert_eq!(snapshot.select("test@example.invalid").unwrap_err().code, 2);
         assert_eq!(snapshot.select("acc-1").unwrap().id, "acc-1");
+    }
+    #[test]
+    fn flags_tokens_known_to_lack_aicode_without_exposing_scopes() {
+        let temp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(temp.path().join("accounts")).unwrap();
+        fs::write(
+            temp.path().join("accounts.json"),
+            r#"{"accounts":[{"id":"old"},{"id":"new"},{"id":"unknown"},{"id":"gcp"}]}"#,
+        )
+        .unwrap();
+        let account = |id: &str, token: &str| {
+            fs::write(
+                temp.path().join(format!("accounts/{id}.json")),
+                format!(r#"{{"id":"{id}","email":"{id}@example.invalid","token":{token}}}"#),
+            )
+            .unwrap();
+        };
+        let scoped = |scope: &str| format!(r#"{{"refresh_token":"SECRET","granted_scope":"{scope}"}}"#);
+        account("old", &scoped("openid https://www.googleapis.com/auth/cloud-platform"));
+        account("new", &scoped("openid https://www.googleapis.com/auth/aicode"));
+        account("unknown", r#"{"refresh_token":"SECRET"}"#);
+        account(
+            "gcp",
+            r#"{"refresh_token":"SECRET","is_gcp_tos":true,"granted_scope":"openid"}"#,
+        );
+        let snapshot = Snapshot::read(temp.path()).unwrap();
+        let flags: Vec<(&str, bool)> = snapshot
+            .accounts
+            .iter()
+            .map(|a| (a.id.as_str(), a.needs_reauth))
+            .collect();
+        assert_eq!(
+            flags,
+            [("old", true), ("new", false), ("unknown", false), ("gcp", false)]
+        );
+        assert!(snapshot
+            .select("old")
+            .unwrap()
+            .line()
+            .ends_with(" [re-auth required]"));
+        assert!(!snapshot.select("new").unwrap().line().contains('['));
+        let json = serde_json::to_string(&snapshot.accounts).unwrap();
+        assert!(!json.contains("SECRET"));
+        assert!(!json.contains("granted_scope"));
+        assert!(!json.contains("token"));
+        assert!(json.contains(r#""needs_reauth":true"#));
     }
     #[test]
     fn removes_terminal_escape_control_characters() {
