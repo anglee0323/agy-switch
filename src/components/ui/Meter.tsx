@@ -16,17 +16,12 @@ export const quotaTextClass = (tone: keyof typeof TEXT) => TEXT[tone];
 
 export function Meter({ value, label, className }: { value: number | null; label: string; className?: string }) {
     const tone = useQuotaTone()(value);
+    const base = 'h-[5px] min-w-0 overflow-hidden rounded-full';
+    // A meter must have a value, so a missing observation is an empty space with a name.
+    if (value === null) return <div role="img" aria-label={`${label}: —`} className={cn(base, className)} />;
     return (
-        <div
-            role="meter"
-            aria-label={label}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={value === null ? undefined : Math.round(value)}
-            aria-valuetext={value === null ? '—' : undefined}
-            className={cn('h-[5px] min-w-0 overflow-hidden rounded-full', value !== null && 'bg-track', className)}
-        >
-            {value !== null && <div className={cn('h-full rounded-full transition-[width] duration-300', FILL[tone])} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />}
+        <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value)} className={cn(base, 'bg-track', className)}>
+            <div className={cn('h-full rounded-full transition-[width] duration-300', FILL[tone])} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
         </div>
     );
 }

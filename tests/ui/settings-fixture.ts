@@ -5,12 +5,11 @@ export async function settleKeyboardDrag(page: import('@playwright/test').Page) 
 
 // Installs an in-memory IPC double before importing the app. No native bridge,
 // filesystem, accounts, system preference or external quota request is involved.
-export function setupSettingsFixture(options: { theme?: string; language?: string; failLoad?: boolean; failLowQuotaLoad?: boolean; dashboardCards?: string[]; quotaScope?: string; autoRefresh?: boolean; autoSync?: boolean; quotaNotice?: { previously_enabled: boolean }; grantedScopes?: (string | null)[] } = {}) {
+export function setupSettingsFixture(options: { theme?: string; language?: string; failLoad?: boolean; failLowQuotaLoad?: boolean; quotaScope?: string; autoRefresh?: boolean; autoSync?: boolean; quotaNotice?: { previously_enabled: boolean }; grantedScopes?: (string | null)[] } = {}) {
     const w = window as any;
     const callbacks: Record<number, Function> = {}; let callback = 1;
     const listeners: Record<string, number[]> = {};
     let general = { language: options.language || 'zh', theme: options.theme || 'light', auto_refresh: options.autoRefresh ?? false, refresh_interval: 15, auto_sync: options.autoSync ?? false, sync_interval: 5,
-        dashboard: { cards: options.dashboardCards ?? ['total_tokens', 'input_tokens', 'output_tokens', 'cache_hit_rate', 'api_cost', 'first_text_latency', 'body_speed'], order: [] as string[] },
         desktop: { launch_at_login: false, hide_dock_icon: false, start_minimized: false }, menu_bar: { quota_scope: options.quotaScope || 'all' },
         network: { proxy_mode: 'system', proxy_url: '' },
         quota_protection: { enabled: false, threshold_percentage: 10, monitored_models: [] }, pinned_quota_models: { models: [] },
@@ -22,20 +21,16 @@ export function setupSettingsFixture(options: { theme?: string; language?: strin
     let status = { phase: 'disabled', reason: null, source_account_id: accounts[0].id, pending_id: null, mode: 'wait', process_state: 'unknown', last_checked: null };
     let desktop = { platform: 'macos', tray_available: true, autostart_supported: true, ...general.desktop };
     let pending: { resolve: Function; reject: Function; config: any } | null = null;
-    let pendingDashboard: { resolve: Function; reject: Function; cards: string[]; order: string[] } | null = null;
     let pendingGeneral: { resolve: Function; config: any } | null = null;
     const calls: { command: string; args: any }[] = [];
     const copy = (value: any) => JSON.parse(JSON.stringify(value));
-    w.__settingsFixture = { calls, holdAutoSave: false, holdDashboardSave: false, holdGeneralSave: false, failLoad: Boolean(options.failLoad), failLowQuotaLoad: Boolean(options.failLowQuotaLoad), lowQuota: () => copy(lowQuota),
+    w.__settingsFixture = { calls, holdAutoSave: false, holdGeneralSave: false, failLoad: Boolean(options.failLoad), failLowQuotaLoad: Boolean(options.failLowQuotaLoad), lowQuota: () => copy(lowQuota),
         general: () => copy(general),
         externalNetworkEdit: (network: typeof general.network) => {
             general.network = copy(network);
             for (const id of listeners['config://updated'] || []) callbacks[id]?.({ event: 'config://updated', id: 0, payload: null });
         },
-        resolveGeneralSave: () => { if (pendingGeneral) { general = { ...copy(pendingGeneral.config), desktop: general.desktop, menu_bar: general.menu_bar, dashboard: general.dashboard }; pendingGeneral.resolve(null); pendingGeneral = null; } },
-        rejectDashboardSave: () => { pendingDashboard?.reject('synthetic card save rejection'); pendingDashboard = null; },
-        resolveDashboardSave: () => { if (pendingDashboard) { general.dashboard = { cards: copy(pendingDashboard.cards), order: copy(pendingDashboard.order) }; pendingDashboard.resolve(copy(general.dashboard)); pendingDashboard = null; } },
-        dashboardSavePending: () => Boolean(pendingDashboard),
+        resolveGeneralSave: () => { if (pendingGeneral) { general = { ...copy(pendingGeneral.config), desktop: general.desktop, menu_bar: general.menu_bar }; pendingGeneral.resolve(null); pendingGeneral = null; } },
         rejectAutoSave: () => { pending?.reject('synthetic save rejection'); pending = null; },
         resolveAutoSave: () => { if (pending) { lowQuota = copy(pending.config); pending.resolve(copy(lowQuota)); pending = null; } },
     };
@@ -51,11 +46,7 @@ export function setupSettingsFixture(options: { theme?: string; language?: strin
             }
             if (command === 'save_config') {
                 if (w.__settingsFixture.holdGeneralSave) return new Promise(resolve => { pendingGeneral = { resolve, config: copy(args.config) }; });
-                general = { ...copy(args.config), desktop: general.desktop, menu_bar: general.menu_bar, dashboard: general.dashboard, quota_refresh_notice: general.quota_refresh_notice }; return null;
-            }
-            if (command === 'set_dashboard_cards') {
-                if (w.__settingsFixture.holdDashboardSave) return new Promise((resolve, reject) => { pendingDashboard = { resolve, reject, cards: copy(args.cards), order: copy(args.order) }; });
-                general.dashboard = { cards: copy(args.cards), order: copy(args.order) }; return copy(general.dashboard);
+                general = { ...copy(args.config), desktop: general.desktop, menu_bar: general.menu_bar, quota_refresh_notice: general.quota_refresh_notice }; return null;
             }
             if (command === 'get_data_dir_path') return '/synthetic/antigravity-tools';
             if (command === 'get_auto_switch_config') { if (w.__settingsFixture.failLowQuotaLoad) throw 'synthetic low-quota load rejection'; return copy(lowQuota); }
