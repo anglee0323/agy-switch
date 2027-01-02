@@ -206,7 +206,8 @@ async fn import_account_transfer_item(
         item.is_gcp_tos,
         response.id_token,
     )
-    .with_oauth_client_key(response.oauth_client_key);
+    .with_oauth_client_key(response.oauth_client_key)
+    .with_granted_scope(response.scope);
     let mut account = modules::account::upsert_account(user.email, item.name.or(user.name), token)?;
     if let Some(label) = item.custom_label {
         let _write = modules::account::lock_account_file_updates()?;

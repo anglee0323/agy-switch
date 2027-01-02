@@ -5,7 +5,7 @@ export async function settleKeyboardDrag(page: import('@playwright/test').Page) 
 
 // Installs an in-memory IPC double before importing the app. No native bridge,
 // filesystem, accounts, system preference or external quota request is involved.
-export function setupSettingsFixture(options: { theme?: string; language?: string; failLoad?: boolean; failLowQuotaLoad?: boolean; dashboardCards?: string[]; quotaScope?: string; autoRefresh?: boolean; autoSync?: boolean; quotaNotice?: { previously_enabled: boolean } } = {}) {
+export function setupSettingsFixture(options: { theme?: string; language?: string; failLoad?: boolean; failLowQuotaLoad?: boolean; dashboardCards?: string[]; quotaScope?: string; autoRefresh?: boolean; autoSync?: boolean; quotaNotice?: { previously_enabled: boolean }; grantedScopes?: (string | null)[] } = {}) {
     const w = window as any;
     const callbacks: Record<number, Function> = {}; let callback = 1;
     const listeners: Record<string, number[]> = {};
@@ -16,7 +16,7 @@ export function setupSettingsFixture(options: { theme?: string; language?: strin
         quota_protection: { enabled: false, threshold_percentage: 10, monitored_models: [] }, pinned_quota_models: { models: [] },
         quota_refresh_notice: { migrated: true, pending: Boolean(options.quotaNotice), previously_enabled: Boolean(options.quotaNotice?.previously_enabled) } };
     const accounts = ['primary', 'backup', 'studio', 'personal'].map((name, index) => ({ id: `fixture-${index}`, email: `${name}@example.invalid`, created_at: 1, last_used: 1,
-        token: { access_token: '', refresh_token: '', expires_in: 0, expiry_timestamp: 0, token_type: 'Bearer' },
+        token: { access_token: '', refresh_token: '', expires_in: 0, expiry_timestamp: 0, token_type: 'Bearer', ...(options.grantedScopes?.[index] ? { granted_scope: options.grantedScopes[index] } : {}) },
         quota: { models: [{ name: 'gemini-test', display_name: 'Gemini test model', percentage: 80, reset_time: '2027-01-01T00:00:00Z' }], last_updated: 1800000000 } }));
     let lowQuota = { enabled: false, mode: 'wait', reserve_percentage: 10, candidate_min_percentage: 30, monitored_model: '', candidate_account_ids: [], target: 'app' };
     let status = { phase: 'disabled', reason: null, source_account_id: accounts[0].id, pending_id: null, mode: 'wait', process_state: 'unknown', last_checked: null };
