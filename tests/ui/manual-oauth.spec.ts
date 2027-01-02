@@ -37,7 +37,7 @@ test.beforeEach(async ({ page }) => {
 for (const start of ['', 'Start OAuth', 'I already authorized']) {
     test('manual callback completes once after ' + (start || 'copying the URL'), async ({ page }) => {
         if (start) await page.getByRole('button', { name: start, exact: true }).click();
-        const field = page.getByPlaceholder('Paste the complete callback URL');
+        const field = page.getByPlaceholder('Paste the authorization code or callback URL');
         await field.fill(callback);
         await page.getByRole('button', { name: 'Submit', exact: true }).click();
         await expect(field).toBeHidden();
@@ -48,7 +48,7 @@ for (const start of ['', 'Start OAuth', 'I already authorized']) {
 }
 
 test('expired manual session can be renewed without launching the browser', async ({ page }) => {
-    const field = page.getByPlaceholder('Paste the complete callback URL');
+    const field = page.getByPlaceholder('Paste the authorization code or callback URL');
     await field.fill('expired');
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(page.getByText(/This session expired or closed/)).toBeVisible();
@@ -63,7 +63,7 @@ test('expired manual session can be renewed without launching the browser', asyn
 
 test('a queued callback does not hide a token exchange failure', async ({ page }) => {
     await page.evaluate(() => { (window as any).rejectExchange = true; });
-    const field = page.getByPlaceholder('Paste the complete callback URL');
+    const field = page.getByPlaceholder('Paste the authorization code or callback URL');
     await field.fill(callback);
     await page.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(page.getByText(/Synthetic exchange failure/).first()).toBeVisible();
