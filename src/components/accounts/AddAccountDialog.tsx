@@ -308,7 +308,7 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
                     await fetchAccounts();
 
                     setStatus('success');
-                    setMessage(t('accounts.add.oauth_success') || t('common.success'));
+                    setMessage(t('common.success'));
 
                     closeTimerRef.current = setTimeout(() => {
                         setIsOpen(false);

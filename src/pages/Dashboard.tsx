@@ -171,12 +171,14 @@ function ModelCostDonut({
     data,
     totalCost,
     unpricedModels,
+    formatCost,
     hoveredModel,
     onHover,
 }: {
     data: ModelCostBreakdown[];
     totalCost: number;
     unpricedModels: number;
+    formatCost: (usd: number) => string;
     hoveredModel: string | null;
     onHover: (model: string | null) => void;
 }) {
@@ -249,7 +251,7 @@ function ModelCostDonut({
             </svg>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-1">
                 <span className="max-w-[70px] truncate font-mono text-xs font-bold tracking-tight text-gray-900 dark:text-base-content">
-                    {formatUsd(activeItem ? activeItem.costUsd : totalCost)}
+                    {formatCost(activeItem ? activeItem.costUsd : totalCost)}
                 </span>
                 <span className="max-w-[65px] truncate text-[9px] font-medium text-gray-400 dark:text-gray-500">
                     {activeItem ? `${activeItem.costPercent.toFixed(1)}%` : t(unpricedModels ? 'local_dashboard.priced_subtotal' : 'local_dashboard.total_cost')}
@@ -753,7 +755,7 @@ function Dashboard() {
                                             </div>
                                             <div className="col-span-2 flex items-baseline justify-end gap-1">
                                                 <span className="text-gray-400 dark:text-gray-500">{t('local_dashboard.estimated_cost')}</span>
-                                                <span className="font-mono font-medium text-amber-600 dark:text-amber-400">{apiCost.unpricedModels && !apiCost.pricedModels ? t('local_dashboard.unpriced') : formatUsd(costForPoint(hoveredPoint))}</span>
+                                                <span className="font-mono font-medium text-amber-600 dark:text-amber-400">{apiCost.unpricedModels && !apiCost.pricedModels ? t('local_dashboard.unpriced') : formatUsd(costForPoint(hoveredPoint), currencyMode, usdToCnyRate, true)}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -864,6 +866,8 @@ function Dashboard() {
                                     data={modelCostList.filter((m) => m.costUsd > 0)}
                                     totalCost={apiCost.usd}
                                     unpricedModels={apiCost.unpricedModels}
+                                    // The ring has room for one currency.
+                                    formatCost={usd => formatUsd(usd, currencyMode === 'both' ? 'usd' : currencyMode, usdToCnyRate)}
                                     hoveredModel={hoveredDonutModel}
                                     onHover={setHoveredDonutModel}
                                 />
@@ -937,7 +941,7 @@ function Dashboard() {
                                             </td>
                                             <td className="px-4 py-1.5 text-right font-mono font-medium text-amber-600 dark:text-amber-400">
                                                 {model.isPriced ? (
-                                                    formatUsd(model.costUsd)
+                                                    formatUsd(model.costUsd, currencyMode, usdToCnyRate, true)
                                                 ) : (
                                                     <span className="text-gray-400 dark:text-gray-500" title={t('local_dashboard.pricing_unavailable')}>
                                                         {t('local_dashboard.unpriced')}

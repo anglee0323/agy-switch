@@ -290,7 +290,7 @@
       "delete_msg": "Are you sure you want to delete this account? This action cannot be undone.",
       "refresh_title": "Refresh Quota",
       "batch_refresh_title": "Batch Refresh",
-      "refresh_msg": "Are you sure you want to refresh the quota for the current account?",
+      "refresh_msg": "Are you sure you want to refresh quotas for all accounts? This may take some time.",
       "batch_refresh_msg": "Are you sure you want to refresh quotas for the selected {{count}} accounts? This may take some time."
     },
     "select_account": "Select account {{email}}",

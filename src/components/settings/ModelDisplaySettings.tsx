@@ -456,7 +456,7 @@ export default function ModelDisplaySettings() {
                                         type="checkbox"
                                         checked={valuationConfig.auto_exchange_rate}
                                         onChange={(e) => updateValuationConfig({ auto_exchange_rate: e.target.checked })}
-                                        className="checkbox checkbox-xs rounded"
+                                        className="h-4 w-4 accent-blue-600"
                                     />
                                     <span>{t('quota_valuation.auto_rate', '自动同步')}</span>
                                 </label>
@@ -506,7 +506,7 @@ export default function ModelDisplaySettings() {
                                         type="checkbox"
                                         checked={valuationConfig.use_reference_cap}
                                         onChange={(e) => updateValuationConfig({ use_reference_cap: e.target.checked })}
-                                        className="checkbox checkbox-xs rounded"
+                                        className="h-4 w-4 accent-blue-600"
                                     />
                                     <span>{t('quota_valuation.enable_ref_cap', '启用满额折算')}</span>
                                 </label>

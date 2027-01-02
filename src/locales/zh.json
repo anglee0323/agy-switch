@@ -290,7 +290,7 @@
       "delete_msg": "确定要删除这个账号吗？此操作无法撤销。",
       "refresh_title": "刷新配额",
       "batch_refresh_title": "批量刷新",
-      "refresh_msg": "确定要刷新当前账号的配额吗？",
+      "refresh_msg": "确定要刷新所有账号的配额吗？这可能需要一些时间。",
       "batch_refresh_msg": "确定要刷新选中的 {{count}} 个账号的配额吗？这可能需要一些时间。"
     },
     "select_account": "选择账号 {{email}}",
