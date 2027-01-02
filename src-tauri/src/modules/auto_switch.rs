@@ -621,7 +621,6 @@ fn installed_app_version() -> Result<version::AntigravityVersion, &'static str> 
             .ok_or("unsupported_client")?;
         Ok(version::AntigravityVersion {
             short_version: v.into(),
-            bundle_version: v.into(),
         })
     }
     #[cfg(not(target_os = "linux"))]
