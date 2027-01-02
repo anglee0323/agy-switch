@@ -417,7 +417,11 @@ fn remaining_single_model(q: &QuotaData, model: &str, now: i64) -> Result<f64, &
     Ok(weekly.min(short).min(m.percentage as f64))
 }
 fn usable(a: &Account) -> bool {
-    !a.disabled && !a.validation_blocked && !a.quota.as_ref().is_some_and(|q| q.is_forbidden)
+    !a.disabled
+        && !a.validation_blocked
+        && !a.quota.as_ref().is_some_and(|q| q.is_forbidden)
+        // Antigravity would sign this account out right after the switch.
+        && !a.token.needs_aicode_reauth()
 }
 fn account_remaining(a: &Account, model: &str, now: i64) -> Result<f64, &'static str> {
     if !usable(a) {

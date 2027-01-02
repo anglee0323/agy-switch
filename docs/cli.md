@@ -64,6 +64,7 @@ agy-switch experiments run             # keep App translation active in foregrou
 - `refresh` calls Antigravity's internal quota APIs. Google has said that third-party calls to these APIs can get an account suspended, so refresh only when needed. Adding or importing an account in the TUI queries its quota only while automatic quota refresh is on (off by default since 4.10.19)
 - `--json` may appear before or after a command. Success goes to stdout; errors go to stderr. All JSON has `schema_version: 1`
 - Output uses an explicit field allow-list: no access/refresh/ID tokens, raw OAuth responses, validation URLs, or stored error strings. Treat emails, account IDs, names and quota as personal data when sharing output
+- An account whose recorded token scopes lack `aicode` is listed with `[re-auth required]` and `"needs_reauth": true` in JSON; Antigravity 2.39+ signs such accounts out after a switch. The scope list itself is not printed. See [accounts without the aicode permission](account-scopes.md#accounts-without-the-aicode-permission)
 - `ABV_DATA_DIR` selects the account-data directory, matching the GUI. If unset, it is `~/.antigravity_tools`. Set it identically for GUI and CLI if you use a custom directory
 
 ## Switching and safety

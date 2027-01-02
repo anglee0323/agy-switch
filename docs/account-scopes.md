@@ -23,6 +23,23 @@ that process can retain the previous session after the window closes. Unverifiab
 Hub ownership or a failed close blocks the write. This does not establish live
 switching acceptance on every Antigravity version or platform.
 
+Antigravity 2.40+ stores new sign-ins in a Unified Google Session slot. While
+`~/.gemini/antigravity-unified-session` exists, the App and CLI read
+`gemini:antigravity-unified` instead of the legacy `gemini:antigravity` slot.
+New OAuth logins default to the built-in `antigravity_unified` client, which
+uses the same PKCE flow and fixed `https://antigravity.google/oauth-callback`
+redirect as `agy login --no-browser`. That page displays the raw authorization
+code, so paste the displayed code or the complete callback URL to finish.
+Accounts saved with that client write the Unified slot and keep the marker, and
+their quota refresh reads grouped limits from the AICode
+`remote:getUserQuotaSummary` endpoint and plan name from `fetchLicenses`. Accounts saved with the classic
+client still write the legacy slot, clear the marker and remove any stale
+Unified credential; their quota and plan still come from the Cloud Code
+endpoints. Each account keeps the OAuth
+client key it was created with, so existing accounts and imports keep their
+flow; `ANTIGRAVITY_OAUTH_CLIENT_KEY=antigravity_enterprise` keeps new logins on
+the classic client.
+
 The account page and native menu switch App and CLI together without a client
 selector. Explicit IDE switching remains available through the management CLI
 and smart-switch policy. Selections are recorded separately; a saved selection
@@ -64,11 +81,34 @@ to exactly one category. OAuth login already attempts a quota refresh; a failed 
 incomplete plan observation stays unknown across restarts until a later refresh
 reports it.
 
+## Accounts without the aicode permission
+
+Antigravity 2.39 and later sign a personal account out right after launch when
+its token was authorized without `https://www.googleapis.com/auth/aicode`. A
+refresh token keeps the scopes granted at consent, so refreshing cannot add the
+permission; the account has to be authorized again. New Google authorizations
+request it.
+
+agy-switch records the scopes Google reports for each token: from the token
+response when an access token is issued or refreshed, and for older saved accounts
+once from Google's public `tokeninfo` endpoint during a quota refresh. An account
+whose recorded scopes lack aicode shows a Re-auth badge in the list and cards, a
+Re-auth filter appears, and `accounts list` and the terminal picker mark it
+`[re-auth required]`. Smart switching skips it. Add the account again with Google
+authorization to clear the mark. Accounts whose scopes are not recorded yet, GCP
+ToS accounts and Unified Google Session tokens (`flexible-api` scope) are never
+flagged.
+
 OAuth loopback callbacks accept fragmented HTTP headers and tolerate unrelated
 requests or browser preconnections. Only a callback with the matching state can
 complete the flow. Individual reads and the five-minute flow are bounded;
-cancelling releases listeners and pending reads. Manual code submission remains
-available. Logs do not include callback request text or token fragments.
+cancelling releases listeners and pending reads. Logs do not include callback
+request text or token fragments.
+
+To sign in on another device, copy the
+authorization URL without clicking Start OAuth. Keep the dialog open and paste
+the full callback URL into the same dialog within five minutes of link creation.
+If the session expires, select **New URL** and repeat sign-in with the new link.
 
 ## Export and restore
 

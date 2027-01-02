@@ -45,6 +45,7 @@ import {
     ArrowUp,
     ArrowDown,
     CheckCircle2,
+    KeyRound,
 } from 'lucide-react';
 import type { Account } from '../../types/account';
 import { useTranslation } from 'react-i18next';
@@ -57,6 +58,7 @@ import { categorizeModel, getModelProtectionKey } from '../../utils/modelCategor
 import { getValidationBlockedStatusLabel } from './accountValidationStatus';
 import AccountSelection from './AccountSelection';
 import { getAccountTier } from '../../utils/accountTier';
+import { needsReauth } from '../../utils/accountScope';
 
 // ============================================================================
 // 类型定义
@@ -405,6 +407,15 @@ function AccountRowContent({
                             <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-400 text-[10px] font-bold flex items-center gap-1 shadow-sm border border-amber-200/50">
                                 <Clock className="w-2.5 h-2.5" />
                                 <span>{validationBlockedLabel}</span>
+                            </span>
+                        )}
+                        {needsReauth(account) && (
+                            <span
+                                title={t('accounts.needs_reauth_tooltip')}
+                                className="px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 text-[10px] font-bold flex items-center gap-1 shadow-sm border border-red-200/50 cursor-help"
+                            >
+                                <KeyRound className="w-2.5 h-2.5" />
+                                <span>{t('accounts.needs_reauth')}</span>
                             </span>
                         )}
                     </div>
