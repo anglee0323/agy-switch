@@ -1,54 +1,59 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { settleKeyboardDrag, setupSettingsFixture } from './settings-fixture';
 test.beforeEach(async ({ page }, info) => {
   const failure = info.annotations.find(a => a.type === 'fixture-failure')?.description;
   await page.addInitScript(setupSettingsFixture, { failLoad: failure === 'general', failLowQuotaLoad: failure === 'low-quota' });
-  await page.goto('/settings'); await expect(page.getByRole('tab', { name: '常规偏好', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.goto('/settings'); await expect(page.getByRole('tab', { name: '通用', exact: true })).toHaveAttribute('aria-selected', 'true');
 });
-test('three panels preserve fields and carry no App translation', async ({ page }) => {
-  expect(await page.getByRole('tab').allTextContents()).toEqual(['常规偏好', '配额与模型', '智能切换策略']);
-  for (const name of ['配额与模型', '智能切换策略', '常规偏好']) {
+const tab = (page: Page, id: string) => page.locator(`#settings-tab-${id}`);
+const menuBarPatch = (page: Page) => page.evaluate(() => (window as any).__settingsFixture.calls.filter((call: any) => call.command === 'set_menu_bar_preferences').at(-1)?.args?.patch);
+
+test('five tabs each show one named panel', async ({ page }) => {
+  const names = ['通用', '账号与额度', '智能切换', '菜单栏', '高级'];
+  expect(await page.getByRole('tab').allTextContents()).toEqual(names);
+  for (const name of [...names.slice(1), names[0]]) {
     await page.getByRole('tab', { name, exact: true }).click(); await expect(page.getByRole('tabpanel')).toHaveCount(1); await expect(page.getByRole('tabpanel', { name, exact: true })).toBeVisible();
   }
+  await tab(page, 'advanced').click();
   await expect(page.getByText('/synthetic/antigravity-tools', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('菜单栏聚合额度')).toBeEnabled();
 });
 test('menu display preferences save partial patches and retain one quota window', async ({ page }) => {
-  await expect(page.getByLabel('账号名称格式')).toHaveValue('email_then_label');
-  await expect(page.getByLabel('隐藏失效和禁用账号')).toBeChecked();
-  await expect(page.getByLabel('重置时间显示')).toHaveValue('hover');
-  await page.getByLabel('重置时间显示').selectOption('hidden');
-  await expect.poll(() => page.evaluate(() => (window as any).__settingsFixture.calls.filter((call: any) => call.command === 'set_menu_bar_preferences').at(-1)?.args?.patch)).toEqual({ reset_time_display: 'hidden' });
-  await page.getByLabel('重置时间显示').selectOption('always');
-  await expect.poll(() => page.evaluate(() => (window as any).__settingsFixture.calls.filter((call: any) => call.command === 'set_menu_bar_preferences').at(-1)?.args?.patch)).toEqual({ reset_time_display: 'always' });
-  await page.getByLabel('账号区显示系列').selectOption('other');
-  await expect(page.getByLabel('账号区显示系列')).toHaveValue('other');
-  await expect(page.getByLabel('重置时间显示')).toHaveValue('always');
-  await page.getByLabel('显示 5 小时额度').uncheck();
-  await expect(page.getByLabel('显示 5 小时额度')).not.toBeChecked();
-  await expect(page.getByLabel('显示 5 小时额度')).toBeEnabled();
-  await expect(page.getByLabel('显示周额度')).toBeDisabled();
-  await page.getByLabel('显示 5 小时额度').check();
-  await expect(page.getByLabel('显示周额度')).toBeEnabled();
+  await tab(page, 'menuBar').click();
+  const session = page.getByRole('switch', { name: '显示 5 小时额度' }), weekly = page.getByRole('switch', { name: '显示每周额度' });
+  await expect(page.getByLabel('账号名称')).toHaveValue('email_then_label');
+  await expect(page.getByRole('switch', { name: '隐藏失效和禁用的账号' })).toHaveAttribute('aria-checked', 'true');
+  const reset = page.getByLabel('重置时间', { exact: true });
+  await expect(reset).toHaveValue('hover');
+  for (const value of ['hidden', 'always']) {
+    await reset.selectOption(value);
+    await expect.poll(() => menuBarPatch(page)).toEqual({ reset_time_display: value });
+  }
+  await page.locator('#menu-bar-display').selectOption('other');
+  await expect(page.locator('#menu-bar-display')).toHaveValue('other');
+  await expect(reset).toHaveValue('always');
+  await session.click();
+  await expect(session).toHaveAttribute('aria-checked', 'false');
+  await expect(session).toBeEnabled();
+  await expect(weekly).toBeDisabled();
+  await session.click();
+  await expect(weekly).toBeEnabled();
   await page.getByLabel('绿色额度阈值').fill('75'); await page.getByLabel('绿色额度阈值').blur();
-  await expect.poll(() => page.evaluate(() => (window as any).__settingsFixture.calls.filter((call: any) => call.command === 'set_menu_bar_preferences' || call.cmd === 'set_menu_bar_preferences').at(-1)?.args?.patch)).toEqual({ green_above: 75 });
-  await expect(page.getByLabel('账号区显示系列')).toHaveValue('other');
+  await expect.poll(() => menuBarPatch(page)).toEqual({ green_above: 75 });
+  await expect(page.locator('#menu-bar-display')).toHaveValue('other');
   await page.getByLabel('红色额度阈值').fill('90'); await page.getByLabel('红色额度阈值').blur(); await expect(page.getByLabel('红色额度阈值')).toHaveValue('20');
 });
 test('model selection follows the UI language for actions and shared-pool descriptions', async ({ page }) => {
-  await page.getByRole('button', { name: 'English', exact: true }).click();
-  await page.locator('#settings-tab-quota').click();
-  const panel = page.locator('#settings-panel-quota');
-  await expect(panel.getByRole('button', { name: 'Select all', exact: true })).toBeVisible();
-  await expect(panel.getByText('Shared quota pool: High / Medium / Low', { exact: true })).toBeVisible();
-  expect(await panel.innerText()).not.toMatch(/[\u3400-\u9fff]/);
-  await panel.getByRole('button', { name: 'Select all', exact: true }).click();
-  await expect(panel.getByRole('button', { name: 'Deselect all', exact: true })).toBeVisible();
-  await page.locator('#settings-tab-general').click();
-  await page.getByRole('button', { name: '简体中文', exact: true }).click();
-  await page.locator('#settings-tab-quota').click();
-  await expect(panel.getByRole('button', { name: '取消全选', exact: true })).toBeVisible();
-  await expect(panel.getByText('共享额度池：High / Medium / Low', { exact: true })).toBeVisible();
+  for (const [language, choose, all, pool, done] of [['English', 'Choose…', 'Select all', 'Shared quota pool: High / Medium / Low', 'Done'], ['简体中文', '选择…', '全选', '共享额度池：High / Medium / Low', '完成']]) {
+    await tab(page, 'general').click();
+    await page.getByRole('button', { name: language, exact: true }).click();
+    await tab(page, 'quota').click();
+    await page.getByRole('button', { name: choose, exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: all, exact: true })).toBeVisible();
+    await expect(dialog.getByText(pool, { exact: true }).first()).toBeVisible();
+    if (language === 'English') expect(await dialog.innerText()).not.toMatch(/[\u3400-\u9fff]/);
+    await dialog.getByRole('button', { name: done, exact: true }).click();
+  }
 });
 test('number edits and account choices auto-save and survive navigation', async ({ page }) => {
   await page.locator('#settings-tab-autoSwitch').click(); const reserve = page.locator('#auto-switch-reserve');
@@ -80,49 +85,55 @@ for (const failure of ['general', 'low-quota']) test(failure + ' load failure is
   if (failure === 'general') {
     const alert = page.getByRole('alert').filter({ hasText: 'synthetic load rejection' }); await expect(alert).toBeVisible();
     await page.locator('#settings-tab-autoSwitch').click(); await expect(page.locator('#auto-switch-model')).toBeEnabled();
-    await page.evaluate(() => { (window as any).__settingsFixture.failLoad = false; }); await alert.getByRole('button', { name: '重新读取' }).click(); await expect(alert).toHaveCount(0);
+    await page.evaluate(() => { (window as any).__settingsFixture.failLoad = false; }); await alert.getByRole('button', { name: '重试' }).click(); await expect(alert).toHaveCount(0);
   } else {
     await page.locator('#settings-tab-autoSwitch').click(); const alert = page.getByRole('alert').filter({ hasText: '无法读取设置或账号' }); await expect(alert).toBeVisible();
-    await page.evaluate(() => { (window as any).__settingsFixture.failLowQuotaLoad = false; }); await page.getByRole('tabpanel').getByRole('button', { name: '重新读取' }).click(); await expect(alert).toHaveCount(0); await expect(page.locator('#auto-switch-model')).toBeEnabled();
+    await page.evaluate(() => { (window as any).__settingsFixture.failLowQuotaLoad = false; }); await page.getByRole('tabpanel').getByRole('button', { name: '重试' }).click(); await expect(alert).toHaveCount(0); await expect(page.locator('#auto-switch-model')).toBeEnabled();
   }
 });
 test('keyboard navigation wraps and mounted hidden panels stay outside the tab order', async ({ page }) => {
-  await page.getByRole('tab').first().focus(); await page.keyboard.press('ArrowDown'); await expect(page.locator('#settings-tab-quota')).toBeFocused();
-  await page.keyboard.press('End'); await expect(page.locator('#settings-tab-autoSwitch')).toBeFocused();
-  await page.setViewportSize({ width: 420, height: 600 }); await expect(page.getByRole('tablist')).toHaveAttribute('aria-orientation', 'horizontal');
-  await page.getByRole('tab').first().focus(); await page.keyboard.press('ArrowLeft'); await expect(page.locator('#settings-tab-autoSwitch')).toBeFocused(); await page.keyboard.press('Home'); await expect(page.locator('#settings-tab-general')).toBeFocused();
+  await page.getByRole('tab').first().focus(); await page.keyboard.press('ArrowRight'); await expect(tab(page, 'quota')).toBeFocused();
+  await page.keyboard.press('End'); await expect(tab(page, 'advanced')).toBeFocused();
+  await page.keyboard.press('ArrowRight'); await expect(tab(page, 'general')).toBeFocused();
+  await page.keyboard.press('ArrowLeft'); await expect(tab(page, 'advanced')).toBeFocused(); await page.keyboard.press('Home'); await expect(tab(page, 'general')).toBeFocused();
   await page.keyboard.press('Tab'); await expect(page.getByRole('tabpanel')).toBeFocused();
   for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); expect(await page.evaluate(() => document.activeElement?.closest('[role="tabpanel"][hidden]') === null)).toBe(true); }
-  await expect(page.locator('[role="tabpanel"][hidden]')).toHaveCount(2);
+  await expect(page.locator('[role="tabpanel"][hidden]')).toHaveCount(4);
 });
 test('desktop preferences survive navigation and ordinary appearance saves', async ({ page }) => {
-  const login = page.locator('#desktop-launch_at_login'); const dock = page.locator('#desktop-hide_dock_icon');
-  await login.click(); await expect(login).toHaveAttribute('aria-checked', 'true'); await dock.click(); await expect(dock).toHaveAttribute('aria-checked', 'true');
-  await page.locator('#settings-tab-quota').click(); await page.locator('#settings-tab-general').click(); await expect(login).toHaveAttribute('aria-checked', 'true'); await expect(dock).toHaveAttribute('aria-checked', 'true');
-  await page.getByRole('button', { name: '深色', exact: true }).click(); await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  const login = page.getByRole('switch', { name: '开机自启动' }), dock = page.getByRole('switch', { name: '仅在菜单栏显示' });
+  await login.click(); await expect(login).toHaveAttribute('aria-checked', 'true');
+  await tab(page, 'menuBar').click(); await dock.click(); await expect(dock).toHaveAttribute('aria-checked', 'true');
+  await tab(page, 'general').click(); await expect(login).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: '深色', exact: true }).click(); await expect(page.locator('html')).toHaveClass(/dark/);
+  await tab(page, 'menuBar').click(); await expect(dock).toHaveAttribute('aria-checked', 'true');
   expect(await page.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('load_config'))).toMatchObject({ desktop: { launch_at_login: true, hide_dock_icon: true, start_minimized: true } });
 });
 test('a delayed appearance save retains newer menu preferences in the visible editor', async ({ page }) => {
   await page.evaluate(() => { (window as any).__settingsFixture.holdGeneralSave = true; });
   await page.getByRole('button', { name: '深色', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).__settingsFixture.calls.filter((call: any) => call.command === 'save_config').length)).toBe(1);
-  await page.getByLabel('菜单栏聚合额度').selectOption('gemini');
-  await expect(page.getByLabel('菜单栏聚合额度')).toHaveValue('gemini');
+  await tab(page, 'menuBar').click();
+  const scope = page.locator('#menu-bar-scope');
+  await scope.selectOption('gemini');
+  await expect(scope).toHaveValue('gemini');
   await page.evaluate(() => { (window as any).__settingsFixture.resolveGeneralSave(); });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.locator('html')).toHaveClass(/dark/);
   expect(await page.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke('load_config'))).toMatchObject({ menu_bar: { quota_scope: 'gemini' } });
-  await expect(page.getByLabel('菜单栏聚合额度')).toHaveValue('gemini');
+  await expect(scope).toHaveValue('gemini');
 });
 test('all categories and controls fit short bilingual windows; scrollers reset on navigation', async ({ page }, info) => {
   for (const language of ['zh', 'en']) {
     await page.locator('#settings-tab-general').click(); await page.getByRole('button', { name: language === 'en' ? 'English' : '简体中文', exact: true }).click();
     for (const width of [760, 420]) {
       await page.setViewportSize({ width, height: 520 });
-      for (const id of ['general', 'quota', 'autoSwitch']) {
+      for (const id of ['general', 'quota', 'autoSwitch', 'menuBar', 'advanced']) {
         await page.locator('#settings-tab-' + id).click(); const panel = page.locator('#settings-panel-' + id); await expect(panel).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         expect(await panel.locator('input,select,button').evaluateAll(fields => fields.filter(f => (f as HTMLElement).offsetWidth > 2).every(f => { const r=f.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1; }))).toBe(true);
-        await panel.locator('p').last().scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath('settings-' + language + '-' + width + '-' + id + '.png') });
+        await panel.locator('button,select').last().scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath('settings-' + language + '-' + width + '-' + id + '.png') });
+        await tab(page, 'general').click();
+        expect(await page.locator('#settings-panel-general').evaluate(el => el.closest('.overflow-y-auto')!.scrollTop)).toBe(0);
       }
     }
   }

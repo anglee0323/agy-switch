@@ -5,8 +5,8 @@ test('quota settings save without starting duplicate WebView refresh timers', as
   await page.addInitScript(setupSettingsFixture, { autoRefresh: true });
   await page.clock.install();
   await page.goto('/settings');
-  await page.getByRole('tab', { name: '配额与模型', exact: true }).click();
-  const toggle = page.getByRole('switch', { name: '自动刷新账号配额', exact: true });
+  await page.getByRole('tab', { name: '账号与额度', exact: true }).click();
+  const toggle = page.getByRole('switch', { name: '自动刷新额度', exact: true });
   await expect(toggle).toHaveAttribute('aria-checked', 'true');
   await page.clock.fastForward(3600001);
   await toggle.click();
@@ -23,7 +23,7 @@ test('account synchronization has no WebView timer when enabled or rescheduled',
   await page.addInitScript(setupSettingsFixture, { autoSync: true });
   await page.clock.install();
   await page.goto('/settings');
-  await page.getByRole('tab', { name: '配额与模型', exact: true }).click();
+  await page.getByRole('tab', { name: '账号与额度', exact: true }).click();
   await expect(page.locator('#sync-interval')).toBeEnabled();
   await page.clock.fastForward(3600001);
   await page.locator('#sync-interval').selectOption('1');

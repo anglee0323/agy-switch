@@ -139,11 +139,11 @@ test('English unknown identity stays explicit in the compact menu', async ({ pag
   await expect(page.getByRole('status')).toHaveCount(0);
 });
 test('switch locks and coordinator cancellation preserve safety; partial refresh remains explicit', async ({ page }) => {
-  await page.evaluate(() => (window as any).__menuFixture.holdSwitch()); await page.getByRole('button', { name: '切换到 账号 A' }).click(); await expect(page.getByRole('button', { name: '切换到 账号 A' })).toBeDisabled(); expect(await calls(page, 'switch_account')).toHaveLength(1);
+  await page.evaluate(() => (window as any).__menuFixture.holdSwitch()); await page.getByRole('button', { name: '切换到 账号 A' }).click(); await expect(page.getByRole('button', { name: '切换到 账号 A' })).toBeDisabled(); await expect.poll(() => calls(page, 'switch_account')).toHaveLength(1);
   await page.locator('.mb-account-label').filter({ hasText: 'b@example.invalid' }).click(); await page.evaluate(() => (window as any).__menuFixture.releaseSwitch()); await expect.poll(() => page.evaluate(() => (window as any).__menuFixture.current())).toBe('A'); await expect(page.getByText('b@example.invalid', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '返回总览' })).toHaveCount(0);
   await page.evaluate(() => (window as any).__menuFixture.setStatus({ phase: 'pending', reason: 'clients_running', pending_id: 'fixture-request' })); await page.getByRole('button', { name: '查看低额度换号详情' }).click();
-  await expect(page.getByText(/读取实时任务状态/)).toBeVisible(); await page.getByRole('button', { name: '取消本次换号', exact: true }).click(); await expect.poll(async () => (await calls(page, 'cancel_auto_switch'))[0]?.args.pendingId).toBe('fixture-request');
+  await expect(page.getByText(/确认任务空闲后/)).toBeVisible(); await page.getByRole('button', { name: '取消本次换号', exact: true }).click(); await expect.poll(async () => (await calls(page, 'cancel_auto_switch'))[0]?.args.pendingId).toBe('fixture-request');
   await page.getByRole('button', { name: '返回总览' }).click(); await page.evaluate(() => (window as any).__menuFixture.failRefresh()); await page.getByRole('button', { name: '刷新全部额度' }).click(); await expect(page.getByRole('alert')).toContainText('7 个账号刷新失败');
 });
 test('scope, language and accessibility material respond to backend events and settings persist with rollback on failure', async ({ page }, info) => {
@@ -152,9 +152,9 @@ test('scope, language and accessibility material respond to backend events and s
   await page.evaluate(() => (window as any).__menuFixture.setAppearance({ native_material: false, reduced_transparency: true, material_kind: 'opaque' })); await expect(page.locator('.menubar-app')).toHaveClass(/opaque-material/);
   await page.screenshot({ path: info.outputPath('menubar-overview-dark-browser.png') });
   await page.evaluate(() => (window as any).__menuFixture.setPreferences({ language: 'en' })); await expect(page.getByRole('heading', { name: 'Remaining quota' })).toBeVisible();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.goto('/settings'); await page.evaluate(() => (window as any).__menuFixture.setPreferences({ language: 'en' })); await page.getByLabel('Menu bar aggregate quotas').selectOption('other'); await expect(page.getByLabel('Menu bar aggregate quotas')).toHaveValue('other');
+  await page.getByRole('button', { name: 'Settings', exact: true }).click(); await page.goto('/settings'); await page.evaluate(() => (window as any).__menuFixture.setPreferences({ language: 'en' })); await page.locator('#settings-tab-menuBar').click(); await page.getByLabel('Overall quota covers').selectOption('other'); await expect(page.getByLabel('Overall quota covers')).toHaveValue('other');
   await expect.poll(() => page.evaluate(() => (window as any).__menuFixture.calls.filter((call: any) => call.cmd === 'set_menu_bar_preferences').at(-1)?.args.patch.quota_scope)).toBe('other');
-  await page.evaluate(() => (window as any).__menuFixture.failSave()); await page.getByLabel('Menu bar aggregate quotas').selectOption('gemini'); await expect(page.getByRole('alert').filter({ hasText: 'Could not save' })).toBeVisible(); await expect(page.getByLabel('Menu bar aggregate quotas')).toHaveValue('other');
+  await page.evaluate(() => (window as any).__menuFixture.failSave()); await page.getByLabel('Overall quota covers').selectOption('gemini'); await expect(page.getByRole('alert').filter({ hasText: 'Could not save' })).toBeVisible(); await expect(page.getByLabel('Overall quota covers')).toHaveValue('other');
 });
 test('family selection stays in Settings and disabled quotas show zero without activation', async ({ page }) => {
   await expect(page.locator('.mb-eyebrow')).toHaveText('AntiGravity Switch');
@@ -165,8 +165,9 @@ test('family selection stays in Settings and disabled quotas show zero without a
   await expect(page.getByRole('button', { name: 'Gemini', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Claude 和 GPT', exact: true })).toHaveCount(0);
   await page.goto('/settings');
-  await page.getByLabel('账号区显示系列').selectOption('other');
-  await expect(page.getByLabel('账号区显示系列')).toHaveValue('other');
+  await page.locator('#settings-tab-menuBar').click();
+  await page.getByLabel('账号列表显示的额度').selectOption('other');
+  await expect(page.getByLabel('账号列表显示的额度')).toHaveValue('other');
   expect((await calls(page, 'set_menu_bar_preferences')).at(-1).args.patch).toEqual({ display_scope: 'other' });
   await page.goto('/menubar');
   await expect(page.locator('.mb-mini.gemini')).toHaveCount(0);

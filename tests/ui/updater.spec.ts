@@ -33,7 +33,7 @@ for (const language of ['zh', 'en']) test(`update prompt and manual check are lo
     await expect(dialog.getByRole('status')).toHaveCount(0);
     await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
     expect(await page.evaluate(()=>localStorage.getItem('dismissed_release'))).toBe('v4.7.9');
-    await page.getByLabel(language==='zh'?'启动时检查更新':'Check for updates on startup').uncheck();
+    await page.getByRole('switch',{name:language==='zh'?'启动时检查更新':'Check for updates on startup'}).click();
     await expect.poll(()=>page.evaluate(()=>(window as any).__settingsFixture.calls.filter((c:any)=>c.command==='save_config').at(-1)?.args.config.check_updates_on_startup)).toBe(false);
     await page.evaluate(()=>{(window as any).__updateFixture.newer=false;}); await check.click();
     await expect(page.getByText(language==='zh'?'当前已是最新版本':'You are up to date',{exact:true})).toBeVisible();

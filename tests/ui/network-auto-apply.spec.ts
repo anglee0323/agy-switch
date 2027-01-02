@@ -5,12 +5,13 @@ for (const language of ['zh', 'en']) {
     test(`proxy modes apply immediately and invalid manual drafts retain routing (${language})`, async ({ page }, info) => {
         await page.addInitScript(setupSettingsFixture, { language });
         await page.goto('/settings');
-        const section = page.getByRole('heading', { name: language === 'zh' ? '网络代理' : 'Network proxy', exact: true }).locator('..');
-        const mode = section.getByRole('combobox');
+        const advanced = page.locator('#settings-tab-advanced');
+        await advanced.click();
+        const section = page.locator('#settings-panel-advanced');
+        const mode = page.getByLabel(language === 'zh' ? '代理方式' : 'Proxy mode');
         const address = section.getByRole('textbox');
         const stored = () => page.evaluate(() => (window as any).__settingsFixture.general().network);
         await expect(mode).toHaveValue('system');
-        await expect(section.getByRole('button')).toHaveCount(0);
         await mode.selectOption('direct');
         await expect.poll(stored).toEqual({ proxy_mode: 'direct', proxy_url: '' });
         await mode.selectOption('manual');
@@ -30,8 +31,9 @@ for (const language of ['zh', 'en']) {
         await expect.poll(stored).toEqual({ proxy_mode: 'manual', proxy_url: 'http://127.0.0.1:7892' });
         await mode.selectOption('system');
         await expect.poll(stored).toEqual({ proxy_mode: 'system', proxy_url: '' });
-        await page.getByRole('link', { name: language === 'zh' ? '账号管理' : 'Accounts', exact: true }).click();
+        await page.getByRole('link', { name: language === 'zh' ? '账号' : 'Accounts', exact: true }).click();
         await page.getByRole('link', { name: language === 'zh' ? '设置' : 'Settings', exact: true }).click();
+        await advanced.click();
         await expect(mode).toHaveValue('system');
         await page.setViewportSize({ width: 760, height: 700 });
         await section.screenshot({ path: info.outputPath(`network-auto-${language}.png`) });
@@ -41,9 +43,10 @@ for (const language of ['zh', 'en']) {
 test('ordered proxy writes preserve newer edits and recover after a failure', async ({ page }) => {
     await page.addInitScript(setupSettingsFixture);
     await page.goto('/settings');
+    await page.locator('#settings-tab-advanced').click();
     const mode = page.getByLabel('代理方式');
     const address = page.getByLabel('代理地址');
-    const section = page.getByRole('heading', { name: '网络代理', exact: true }).locator('..');
+    const section = page.locator('#settings-panel-advanced');
     const stored = () => page.evaluate(() => (window as any).__settingsFixture.general().network);
     await page.evaluate(() => { (window as any).__settingsFixture.holdGeneralSave = true; });
     await mode.selectOption('direct');
@@ -91,6 +94,7 @@ test('ordered proxy writes preserve newer edits and recover after a failure', as
 test('shared config updates appear without erasing an unfinished manual address', async ({ page }) => {
     await page.addInitScript(setupSettingsFixture);
     await page.goto('/settings');
+    await page.locator('#settings-tab-advanced').click();
     const mode = page.getByLabel('代理方式');
     await expect(mode).toHaveValue('system');
     await page.evaluate(() => (window as any).__settingsFixture.externalNetworkEdit({ proxy_mode: 'direct', proxy_url: '' }));

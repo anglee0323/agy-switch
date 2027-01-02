@@ -57,8 +57,8 @@ function presentationFixture(pending: { request_id: number; route: string } | nu
             if (pending?.request_id !== args.requestId) return null;
             pending = null;
             const route = location.pathname;
-            const content = route === '/accounts' ? Boolean(document.querySelector('main input[type="text"]'))
-                : route === '/settings' ? document.body.innerText.includes('网络代理') || document.body.innerText.includes('Network proxy')
+            const content = route === '/accounts' ? Boolean(document.querySelector('main input[type="search"]'))
+                : route === '/settings' ? Boolean(document.querySelector('#settings-tab-general'))
                 : Boolean(document.querySelector('[data-usage-freshness]'));
             w.__presentation.shown.push({ id: args.requestId, route, content });
             return null;
