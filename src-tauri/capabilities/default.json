@@ -22,8 +22,6 @@
     "core:tray:default",
     "core:event:default",
     "window-state:default",
-    "allow-get-app-experiments",
-    "allow-set-app-translation",
     "allow-get-auto-switch-config",
     "allow-set-auto-switch-config",
     "allow-get-auto-switch-status",

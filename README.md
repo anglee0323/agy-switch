@@ -106,7 +106,7 @@ For terminal use only, download the **Linux AMD64 console tarball**. Desktop tra
 3. **Switch accounts** — Save your work in Antigravity, then select Switch. Switching may close and reopen the client. Confirm the active account in Antigravity afterward.
 4. **Set your preferences** — In Settings, choose your language, theme and quick-dashboard display. Enable smart switching if you want automatic backup selection; it is off by default.
 
-From 4.10.1, **Settings → Experimental Features** offers **Chinese interface** for standalone Antigravity App on Windows and macOS. [Scope and compatibility](docs/app-experiments.md)
+Antigravity App includes its own Simplified Chinese interface, so AntiGravity Switch no longer injects a translation into it.
 
 ## Everyday use
 

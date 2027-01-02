@@ -283,13 +283,10 @@ pub fn run() {
                 warn!("Desktop preferences could not be applied: {}", error);
                 let _ = modules::desktop::show_main(app.handle());
             }
-            modules::app_experiments::initialize();
             Ok(())
         })
         .on_window_event(modules::desktop::handle_window_event)
         .invoke_handler(tauri::generate_handler![
-            modules::app_experiments::get_app_experiments,
-            modules::app_experiments::set_app_translation,
             modules::auto_switch::get_auto_switch_config,
             modules::auto_switch::set_auto_switch_config,
             modules::auto_switch::get_auto_switch_status,

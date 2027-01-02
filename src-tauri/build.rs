@@ -3,8 +3,6 @@
 // capabilities/*.json can grant them explicitly; scripts/test-desktop-security.mjs
 // asserts that this list, the registrations and the granted permissions agree.
 const COMMANDS: &[&str] = &[
-    "get_app_experiments",
-    "set_app_translation",
     "get_auto_switch_config",
     "set_auto_switch_config",
     "get_auto_switch_status",
