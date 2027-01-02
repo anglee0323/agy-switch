@@ -719,15 +719,14 @@ fn commit_guard(
     }
 }
 
+/// Keystrokes reach the frontmost app, so send Escape only while that is VS Code.
 pub fn interrupt_vscode_agent() {
     #[cfg(all(target_os = "macos", not(test)))]
     {
         let script = r#"
             tell application "System Events"
-                if exists (processes whose name is "Code") then
-                    tell process "Code"
-                        key code 53
-                    end tell
+                if name of first process whose frontmost is true is "Code" then
+                    key code 53
                 end if
             end tell
         "#;

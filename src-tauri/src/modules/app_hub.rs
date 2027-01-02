@@ -34,7 +34,7 @@ impl std::fmt::Debug for Hub {
 }
 
 #[cfg(any(target_os = "macos", test))]
-fn app_hub_command(executable: &Path, expected: &Path, arguments: &[OsString]) -> bool {
+fn app_hub_command(executable: &Path, installed: &[PathBuf], arguments: &[OsString]) -> bool {
     let words: Vec<_> = arguments.iter().map(|s| s.to_string_lossy()).collect();
     let mut data = Vec::new();
     for (i, word) in words.iter().enumerate() {
@@ -44,7 +44,7 @@ fn app_hub_command(executable: &Path, expected: &Path, arguments: &[OsString]) -
             data.push(Some(value));
         }
     }
-    executable == expected
+    installed.iter().any(|path| path == executable)
         && words.iter().filter(|s| s.as_ref() == "--hub").count() == 1
         && data == vec![Some("antigravity")]
 }
@@ -62,14 +62,16 @@ pub(crate) fn snapshot() -> Result<Vec<Hub>, &'static str> {
     system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::Some(&pids),
         sysinfo::ProcessRefreshKind::new().with_exe(sysinfo::UpdateKind::Always)
             .with_cmd(sysinfo::UpdateKind::Always));
-    let expected = dirs::home_dir().ok_or("task_state_unknown")?
-        .join(".gemini/bin/agy").canonicalize().map_err(|_| "task_state_unknown")?;
+    // The App installs agy under .gemini, the standalone installer under .local.
+    let home = dirs::home_dir().ok_or("task_state_unknown")?;
+    let installed: Vec<_> = [".gemini/bin/agy", ".local/bin/agy"].iter()
+        .filter_map(|path| home.join(path).canonicalize().ok()).collect();
     let mut hubs = vec![];
     for pid in pids {
         let process = system.process(pid).ok_or("task_state_unknown")?;
         let executable = process.exe().and_then(|p| p.canonicalize().ok())
             .ok_or("task_state_unknown")?;
-        if !app_hub_command(&executable, &expected, process.cmd()) || hubs.len() >= 4 {
+        if !app_hub_command(&executable, &installed, process.cmd()) || hubs.len() >= 4 {
             return Err("task_state_unknown");
         }
         let pid = process.pid().as_u32();
@@ -84,7 +86,7 @@ pub(crate) fn snapshot() -> Result<Vec<Hub>, &'static str> {
             }
             parent = ancestor.parent();
         }
-        metadata::verify_executable(pid, &expected).map_err(|_| "task_state_unknown")?;
+        metadata::verify_executable(pid, &executable).map_err(|_| "task_state_unknown")?;
         let owner = metadata::command("/bin/ps", &["-p".into(), pid.to_string(), "-o".into(), "uid=".into()])
             .map_err(|_| "task_state_unknown")?;
         if owner.parse::<u32>().ok() != Some(unsafe { libc::geteuid() }) {
@@ -176,14 +178,15 @@ mod tests {
     use super::*;
     #[test]
     fn only_verified_app_data_hubs_are_supported() {
-        let path = Path::new("/fixture/agy");
+        let installed = [PathBuf::from("/fixture/other/agy"), PathBuf::from("/fixture/agy")];
+        let path = installed[1].as_path();
         let args = |s: &str| s.split_whitespace().map(OsString::from).collect::<Vec<_>>();
-        assert!(app_hub_command(path, path, &args("agy --hub --app_data_dir antigravity")));
-        assert!(app_hub_command(path, path, &args("agy --app_data_dir=antigravity --hub")));
+        assert!(app_hub_command(path, &installed, &args("agy --hub --app_data_dir antigravity")));
+        assert!(app_hub_command(path, &installed, &args("agy --app_data_dir=antigravity --hub")));
         for s in ["agy", "agy --remote-control", "agy --hub", "agy --hub --app_data_dir antigravity-cli", "agy --hub --app_data_dir antigravity --app_data_dir other", "agy --hub --hub --app_data_dir antigravity"] {
-            assert!(!app_hub_command(path, path, &args(s)));
+            assert!(!app_hub_command(path, &installed, &args(s)));
         }
-        assert!(!app_hub_command(Path::new("/unrelated/agy"), path, &args("agy --hub --app_data_dir antigravity")));
+        assert!(!app_hub_command(Path::new("/unrelated/agy"), &installed, &args("agy --hub --app_data_dir antigravity")));
         let hub = Hub { pid: 42, executable: path.into(), arguments: args("--csrf_token fixture-secret"), ide_owned: false };
         assert!(!format!("{hub:?}").contains("fixture-secret"));
     }
