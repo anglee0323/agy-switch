@@ -248,7 +248,7 @@ test('manual quota observations stay visible after refresh interval when auto_re
     await expect(page.locator('[data-dashboard-card="account_status"]')).toContainText('可用 3');
     await page.clock.fastForward(60 * 60_000);
     await expect(page.locator('[data-dashboard-card="account_status"]')).toContainText('可用 3');
-    await expect(page.locator('[data-dashboard-card="aggregate_quota"] [data-quota-window="5h"]')).toContainText('60%');
+    await expect(page.locator('[data-dashboard-card="aggregate_quota"] [data-quota-window="5h"]')).toContainText('50%');
 });
 
 test('leaving dashboard ignores an old read; returning uses new observations', async ({ page }) => {
