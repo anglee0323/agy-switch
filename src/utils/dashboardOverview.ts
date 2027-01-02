@@ -23,7 +23,8 @@ export function dashboardOverview(snapshot: DashboardSnapshot, preferences: Menu
     const visible = views.filter(view => !(preferences.hide_unavailable ?? DEFAULT_MENU_BAR_PREFERENCES.hide_unavailable) || view.switchable);
     const windows = Object.fromEntries((['5h', 'weekly'] as const).map(window => {
         const summary = aggregateMenuBar(visible, preferences.quota_scope, window, threshold);
-        return [window, { ...summary, used: summary.remaining === null ? null : 100 - summary.remaining }];
-    })) as Record<QuotaWindow, ReturnType<typeof aggregateMenuBar> & { used: number | null }>;
+        const resets = visible.flatMap(view => families.flatMap(family => view.windows[window][family].resets)).map(Date.parse).filter(Number.isFinite);
+        return [window, { ...summary, nextReset: resets.length ? Math.min(...resets) : null }];
+    })) as Record<QuotaWindow, ReturnType<typeof aggregateMenuBar> & { nextReset: number | null }>;
     return { accounts, windows, threshold, argonWeekly: aggregateArgon(preferences.quota_scope === 'other' ? [] : visible), carbonWeekly: aggregateCarbon(preferences.quota_scope === 'other' ? [] : visible) };
 }

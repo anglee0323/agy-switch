@@ -412,20 +412,20 @@ export default function QuotaCycleModal({
             {/* Click outside to close */}
             <div className="absolute inset-0 z-[0]" onClick={onClose} />
 
-            <div className="bg-white dark:bg-base-100 text-gray-900 dark:text-base-content rounded-2xl shadow-2xl w-full max-w-5xl p-6 relative z-[10] m-4 max-h-[94vh] flex flex-col border border-gray-200 dark:border-white/10">
+            <div className="bg-surface text-fg rounded-2xl shadow-2xl w-full max-w-5xl p-6 relative z-[10] m-4 max-h-[94vh] flex flex-col border border-line">
                 {/* 1. Header */}
-                <div className="flex items-center justify-between pb-3.5 border-b border-gray-100 dark:border-white/10 shrink-0">
+                <div className="flex items-center justify-between pb-3.5 border-b border-line shrink-0">
                     <div>
                         <div className="flex items-center gap-2">
-                            <h3 className="font-bold text-lg text-gray-900 dark:text-white flex items-center gap-2">
-                                <Activity className="w-5 h-5 text-indigo-500" />
+                            <h3 className="font-bold text-lg text-fg flex items-center gap-2">
+                                <Activity className="w-5 h-5 text-accent" />
                                 {isZh ? '周期额度变化与消耗统计' : 'Quota Cycle History & Analytics'}
                             </h3>
-                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 font-mono font-medium border border-indigo-200/50 dark:border-indigo-800/50">
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-accent-soft text-accent font-mono font-medium border border-accent">
                                 5h / Weekly
                             </span>
                         </div>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        <p className="text-xs text-muted mt-1">
                             {isZh
                                 ? '自动记录账号在各重置周期内的起始余量、实际消耗幅度、检查点采样与环比变化'
                                 : 'Tracks initial quota, real usage deltas, checkpoints, and cycle-over-cycle changes'}
@@ -435,14 +435,14 @@ export default function QuotaCycleModal({
                         <button
                             onClick={loadData}
                             disabled={loading}
-                            className="p-2 rounded-xl text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                            className="p-2 rounded-xl text-muted hover:text-fg hover:bg-sunk transition-colors"
                             title={isZh ? '刷新历史数据' : 'Refresh'}
                         >
                             <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
                         </button>
                         <button
                             onClick={onClose}
-                            className="p-2 rounded-xl text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
+                            className="p-2 rounded-xl text-muted hover:text-fg hover:bg-sunk transition-colors"
                         >
                             <X className="w-5 h-5" />
                         </button>
@@ -452,42 +452,42 @@ export default function QuotaCycleModal({
                 {/* 2. 4 张统计汇总卡 */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 my-3.5 shrink-0">
                     {/* 卡 1：监控周期数 */}
-                    <div className="p-3 rounded-xl bg-gray-50/80 dark:bg-white/[0.03] border border-gray-200/70 dark:border-white/[0.08]">
-                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                    <div className="p-3 rounded-xl bg-sunk border border-line">
+                        <div className="flex items-center justify-between text-xs text-muted">
                             <span>{isZh ? '监控周期数' : 'Monitored Cycles'}</span>
-                            <Calendar className="w-4 h-4 text-sky-500" />
+                            <Calendar className="w-4 h-4 text-accent" />
                         </div>
                         <div className="mt-1.5 flex items-baseline gap-1.5">
-                            <span className="text-xl font-bold font-mono text-gray-900 dark:text-white">
+                            <span className="text-xl font-bold font-mono text-fg">
                                 {metrics.totalCycles}
                             </span>
-                            <span className="text-xs text-gray-400">
+                            <span className="text-xs text-muted">
                                 ({isZh ? `活跃 ${metrics.activeCycles}` : `Active ${metrics.activeCycles}`})
                             </span>
                         </div>
                     </div>
 
                     {/* 卡 2：累计消耗费用 */}
-                    <div className="p-3 rounded-xl bg-gray-50/80 dark:bg-white/[0.03] border border-gray-200/70 dark:border-white/[0.08]">
-                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                    <div className="p-3 rounded-xl bg-sunk border border-line">
+                        <div className="flex items-center justify-between text-xs text-muted">
                             <span>{isZh ? '累计周期消耗' : 'Total Consumed'}</span>
-                            <DollarSign className="w-4 h-4 text-emerald-500" />
+                            <DollarSign className="w-4 h-4 text-ok-text" />
                         </div>
                         <div className="mt-1.5 flex items-baseline gap-1.5">
-                            <span className="text-xl font-bold font-mono text-gray-900 dark:text-white">
+                            <span className="text-xl font-bold font-mono text-fg">
                                 {formatCurrencyCompact(metrics.totalConsumedUsd, metrics.totalConsumedCny, currencyMode)}
                             </span>
                         </div>
                     </div>
 
                     {/* 卡 3：平均环比变化 */}
-                    <div className="p-3 rounded-xl bg-gray-50/80 dark:bg-white/[0.03] border border-gray-200/70 dark:border-white/[0.08]">
-                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                    <div className="p-3 rounded-xl bg-sunk border border-line">
+                        <div className="flex items-center justify-between text-xs text-muted">
                             <span>{isZh ? '平均环比变动' : 'Avg. CoC Delta'}</span>
                             {metrics.avgDeltaPct >= 0 ? (
-                                <TrendingUp className="w-4 h-4 text-amber-500" />
+                                <TrendingUp className="w-4 h-4 text-warn-text" />
                             ) : (
-                                <TrendingDown className="w-4 h-4 text-emerald-500" />
+                                <TrendingDown className="w-4 h-4 text-ok-text" />
                             )}
                         </div>
                         <div className="mt-1.5 flex items-baseline gap-1.5">
@@ -495,31 +495,31 @@ export default function QuotaCycleModal({
                                 className={cn(
                                     'text-xl font-bold font-mono',
                                     metrics.avgDeltaPct > 0
-                                        ? 'text-rose-600 dark:text-rose-400'
+                                        ? 'text-bad-text'
                                         : metrics.avgDeltaPct < 0
-                                        ? 'text-emerald-600 dark:text-emerald-400'
-                                        : 'text-gray-600 dark:text-gray-300'
+                                        ? 'text-ok-text'
+                                        : 'text-muted'
                                 )}
                             >
                                 {metrics.avgDeltaPct > 0 ? `+${metrics.avgDeltaPct.toFixed(1)}%` : `${metrics.avgDeltaPct.toFixed(1)}%`}
                             </span>
-                            <span className="text-xs text-gray-400">
+                            <span className="text-xs text-muted">
                                 {isZh ? '跨周期基准' : 'vs prev'}
                             </span>
                         </div>
                     </div>
 
                     {/* 卡 4：采样检查点 */}
-                    <div className="p-3 rounded-xl bg-gray-50/80 dark:bg-white/[0.03] border border-gray-200/70 dark:border-white/[0.08]">
-                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                    <div className="p-3 rounded-xl bg-sunk border border-line">
+                        <div className="flex items-center justify-between text-xs text-muted">
                             <span>{isZh ? '有效检查点' : 'Checkpoints'}</span>
-                            <Layers className="w-4 h-4 text-violet-500" />
+                            <Layers className="w-4 h-4 text-accent" />
                         </div>
                         <div className="mt-1.5 flex items-baseline gap-1.5">
-                            <span className="text-xl font-bold font-mono text-gray-900 dark:text-white">
+                            <span className="text-xl font-bold font-mono text-fg">
                                 {metrics.totalCheckpoints}
                             </span>
-                            <span className="text-xs text-gray-400">
+                            <span className="text-xs text-muted">
                                 {isZh ? '防刷屏去重' : 'Filtered'}
                             </span>
                         </div>
@@ -528,13 +528,13 @@ export default function QuotaCycleModal({
 
                 {/* 3. 周期额度变化与消耗趋势可视化柱状图（纯 Tailwind 样式） */}
                 {chartCycles.length > 0 && (
-                    <div className="p-3 mb-3 rounded-xl bg-gray-50/60 dark:bg-white/[0.02] border border-gray-200/60 dark:border-white/[0.06] shrink-0">
-                        <div className="flex items-center justify-between text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                    <div className="p-3 mb-3 rounded-xl bg-sunk border border-line shrink-0">
+                        <div className="flex items-center justify-between text-xs font-semibold text-fg mb-2">
                             <span className="flex items-center gap-1.5">
-                                <BarChart3 className="w-3.5 h-3.5 text-indigo-500" />
+                                <BarChart3 className="w-3.5 h-3.5 text-accent" />
                                 {isZh ? '近期周期消耗深度对比图' : 'Recent Cycle Consumption Trend'}
                             </span>
-                            <span className="text-[10px] text-gray-400 font-normal">
+                            <span className="text-xs text-muted font-normal">
                                 {isZh ? '柱高代表周期内已消耗额度占比 (%)' : 'Bar height shows consumed fraction (%)'}
                             </span>
                         </div>
@@ -553,23 +553,23 @@ export default function QuotaCycleModal({
                                         className="flex-1 flex flex-col items-center gap-1 group relative h-full justify-end"
                                         title={`${cycle.email ? `${cycle.email}\n` : ''}${formatPoolLabel(cycle.pool)} (${cycle.window === 'weekly' ? (isZh ? '周配额' : 'Weekly') : '5H'})\n${isZh ? '已消耗' : 'Consumed'}: ${consumedPct}% (${costStr})\n${formatTime(cycle.reset_time)}`}
                                     >
-                                        <div className="text-[9px] font-mono text-gray-500 dark:text-gray-400 opacity-80 group-hover:opacity-100 font-semibold">
+                                        <div className="text-xs font-mono text-muted opacity-80 group-hover:opacity-100 font-semibold">
                                             {consumedPct}%
                                         </div>
-                                        <div className="w-full bg-gray-200 dark:bg-white/10 rounded-t-md overflow-hidden flex flex-col justify-end" style={{ height: '52px' }}>
+                                        <div className="w-full bg-track rounded-t-md overflow-hidden flex flex-col justify-end" style={{ height: '52px' }}>
                                             <div
                                                 className={cn(
                                                     'w-full rounded-t-md transition-all duration-300',
                                                     consumedPct > 60
-                                                        ? 'bg-rose-500 dark:bg-rose-600'
+                                                        ? 'bg-bad'
                                                         : consumedPct > 20
-                                                        ? 'bg-amber-500 dark:bg-amber-600'
-                                                        : 'bg-emerald-500 dark:bg-emerald-600'
+                                                        ? 'bg-warn'
+                                                        : 'bg-ok'
                                                 )}
                                                 style={{ height: `${barHeight}%` }}
                                             />
                                         </div>
-                                        <div className="text-[8px] font-mono text-gray-400 truncate w-full text-center">
+                                        <div className="text-[8px] font-mono text-muted truncate w-full text-center">
                                             {formatPoolShort(cycle.pool)}·{cycle.window === 'weekly' ? (isZh ? '周' : 'W') : '5H'}
                                         </div>
                                     </div>
@@ -583,12 +583,12 @@ export default function QuotaCycleModal({
                 <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 shrink-0">
                     <div className="flex flex-wrap items-center gap-2">
                         {/* 账号下拉 */}
-                        <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                        <div className="flex items-center gap-1.5 text-xs text-muted">
                             <Filter className="w-3.5 h-3.5" />
                             <select
                                 value={selectedAccount}
                                 onChange={e => setSelectedAccount(e.target.value)}
-                                className="px-2.5 py-1 rounded-lg text-xs bg-gray-100 dark:bg-base-200 border-none font-medium text-gray-800 dark:text-gray-200 focus:ring-1 focus:ring-indigo-500"
+                                className="px-2.5 py-1 rounded-lg text-xs bg-sunk border-none font-medium text-fg focus:ring-1 focus:ring-accent"
                             >
                                 <option value="all">{isZh ? '全部账号' : 'All Accounts'}</option>
                                 {accountsSummary.map(a => (
@@ -600,7 +600,7 @@ export default function QuotaCycleModal({
                         </div>
 
                         {/* 窗口类型过滤（5H / 周配额） */}
-                        <div className="flex items-center gap-1 bg-gray-100 dark:bg-base-200 p-0.5 rounded-lg text-xs">
+                        <div className="flex items-center gap-1 bg-sunk p-0.5 rounded-lg text-xs">
                             {[
                                 { id: 'all', label: isZh ? '全部窗口' : 'All Windows' },
                                 { id: '5h', label: '5H' },
@@ -612,8 +612,8 @@ export default function QuotaCycleModal({
                                     className={cn(
                                         'px-2 py-1 rounded-md transition-colors font-medium',
                                         selectedWindow === item.id
-                                            ? 'bg-white dark:bg-base-100 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                                            : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+                                            ? 'bg-surface text-accent shadow-sm'
+                                            : 'text-muted hover:text-fg'
                                     )}
                                 >
                                     {item.label}
@@ -622,7 +622,7 @@ export default function QuotaCycleModal({
                         </div>
 
                         {/* 配额池类型过滤 */}
-                        <div className="flex items-center gap-1 bg-gray-100 dark:bg-base-200 p-0.5 rounded-lg text-xs">
+                        <div className="flex items-center gap-1 bg-sunk p-0.5 rounded-lg text-xs">
                             {[
                                 { id: 'all', label: isZh ? '全部池' : 'All Pools' },
                                 { id: 'gemini', label: 'Gemini' },
@@ -636,8 +636,8 @@ export default function QuotaCycleModal({
                                     className={cn(
                                         'px-2 py-1 rounded-md transition-colors font-medium',
                                         selectedPool === item.id
-                                            ? 'bg-white dark:bg-base-100 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                                            : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+                                            ? 'bg-surface text-accent shadow-sm'
+                                            : 'text-muted hover:text-fg'
                                     )}
                                 >
                                     {item.label}
@@ -646,7 +646,7 @@ export default function QuotaCycleModal({
                         </div>
 
                         {/* 状态过滤 */}
-                        <div className="flex items-center gap-1 bg-gray-100 dark:bg-base-200 p-0.5 rounded-lg text-xs">
+                        <div className="flex items-center gap-1 bg-sunk p-0.5 rounded-lg text-xs">
                             {[
                                 { id: 'all', label: isZh ? '全部状态' : 'All' },
                                 { id: 'active', label: isZh ? '进行中' : 'Active' },
@@ -658,8 +658,8 @@ export default function QuotaCycleModal({
                                     className={cn(
                                         'px-2 py-1 rounded-md transition-colors font-medium',
                                         selectedStatus === item.id
-                                            ? 'bg-white dark:bg-base-100 text-indigo-600 dark:text-indigo-400 shadow-sm'
-                                            : 'text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+                                            ? 'bg-surface text-accent shadow-sm'
+                                            : 'text-muted hover:text-fg'
                                     )}
                                 >
                                     {item.label}
@@ -670,24 +670,24 @@ export default function QuotaCycleModal({
                 </div>
 
                 {/* 5. 周期流水表格 */}
-                <div className="flex-1 overflow-y-auto min-h-0 border border-gray-200 dark:border-white/10 rounded-xl">
+                <div className="flex-1 overflow-y-auto min-h-0 border border-line rounded-xl">
                     {loading && filteredCycles.length === 0 ? (
-                        <div className="flex items-center justify-center p-10 text-sm text-gray-500">
-                            <RefreshCw className="w-5 h-5 animate-spin mr-2 text-indigo-500" />
+                        <div className="flex items-center justify-center p-10 text-sm text-muted">
+                            <RefreshCw className="w-5 h-5 animate-spin mr-2 text-accent" />
                             {isZh ? '正在载入周期流水…' : 'Loading cycle ledger…'}
                         </div>
                     ) : error ? (
-                        <div className="flex items-center justify-center p-10 text-sm text-rose-500 gap-2">
+                        <div className="flex items-center justify-center p-10 text-sm text-bad-text gap-2">
                             <AlertCircle className="w-5 h-5" />
                             <span>{error}</span>
                         </div>
                     ) : filteredCycles.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center p-10 text-center text-gray-400">
+                        <div className="flex flex-col items-center justify-center p-10 text-center text-muted">
                             <Activity className="w-10 h-10 stroke-1 mb-2 opacity-50" />
-                            <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
+                            <p className="text-sm font-medium text-muted">
                                 {isZh ? '暂无周期历史记录' : 'No cycle history yet'}
                             </p>
-                            <p className="text-xs text-gray-400 mt-1 max-w-sm">
+                            <p className="text-xs text-muted mt-1 max-w-sm">
                                 {isZh
                                     ? '系统已自动建立周期账本，刷新配额或产生模型调用后即可看到完整变动。'
                                     : 'The ledger will automatically capture quota changes after refreshing or consuming quota.'}
@@ -695,7 +695,7 @@ export default function QuotaCycleModal({
                         </div>
                     ) : (
                         <table className="w-full text-left text-xs border-collapse">
-                            <thead className="bg-gray-50/90 dark:bg-white/[0.04] text-gray-500 dark:text-gray-400 sticky top-0 backdrop-blur-sm z-10 border-b border-gray-200 dark:border-white/10 font-semibold">
+                            <thead className="bg-sunk text-muted sticky top-0 backdrop-blur-sm z-10 border-b border-line font-semibold">
                                 <tr>
                                     <th className="py-2.5 px-3 w-8"></th>
                                     <th className="py-2.5 px-3">{isZh ? '账号' : 'Account'}</th>
@@ -708,7 +708,7 @@ export default function QuotaCycleModal({
                                     <th className="py-2.5 px-3">{isZh ? '状态' : 'Status'}</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-100 dark:divide-white/5 font-mono text-[11px]">
+                            <tbody className="divide-y divide-line font-mono text-xs">
                                 {filteredCycles.map(cycle => {
                                     const isExpanded = expandedCycleKey === cycle.row_key;
                                     const startPct = Math.round(cycle.first_observed_remaining * 100);
@@ -723,9 +723,9 @@ export default function QuotaCycleModal({
                                         <React.Fragment key={cycle.row_key}>
                                             <tr
                                                 onClick={() => setExpandedCycleKey(isExpanded ? null : cycle.row_key)}
-                                                className="hover:bg-gray-50/70 dark:hover:bg-white/[0.02] cursor-pointer transition-colors"
+                                                className="hover:bg-sunk cursor-pointer transition-colors"
                                             >
-                                                <td className="py-2 px-3 text-gray-400">
+                                                <td className="py-2 px-3 text-muted">
                                                     {cycle.checkpoints?.length > 0 ? (
                                                         isExpanded ? (
                                                             <ChevronDown className="w-3.5 h-3.5" />
@@ -734,52 +734,52 @@ export default function QuotaCycleModal({
                                                         )
                                                     ) : null}
                                                 </td>
-                                                <td className="py-2 px-3 truncate max-w-[140px] font-sans font-medium text-gray-800 dark:text-gray-200">
+                                                <td className="py-2 px-3 truncate max-w-[140px] font-sans font-medium text-fg">
                                                     <span title={cycle.email || cycle.account_id}>
                                                         {cycle.email || cycle.account_id.slice(0, 8)}
                                                     </span>
                                                     {cycle.subscription_tier && (
-                                                        <span className="ml-1 text-[9px] px-1 py-0.2 rounded bg-gray-200/60 dark:bg-white/10 text-gray-500 uppercase">
+                                                        <span className="ml-1 text-xs px-1 py-0.2 rounded bg-track text-muted uppercase">
                                                             {cycle.subscription_tier}
                                                         </span>
                                                     )}
                                                 </td>
                                                 <td className="py-2 px-3">
-                                                    <span className="font-semibold text-gray-700 dark:text-gray-300">
+                                                    <span className="font-semibold text-fg">
                                                         {formatPoolLabel(cycle.pool)}
                                                     </span>
                                                     <span
                                                         className={cn(
-                                                            'ml-1.5 text-[10px] px-1 py-0.2 rounded font-medium border',
+                                                            'ml-1.5 text-xs px-1 py-0.2 rounded font-medium border',
                                                             isWeekly
-                                                                ? 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20'
-                                                                : 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20'
+                                                                ? 'bg-accent text-accent border-accent'
+                                                                : 'bg-accent text-accent border-accent'
                                                         )}
                                                     >
                                                         {isWeekly ? (isZh ? '周配额' : 'Weekly') : '5H'}
                                                     </span>
                                                 </td>
-                                                <td className="py-2 px-3 text-gray-500 dark:text-gray-400">
+                                                <td className="py-2 px-3 text-muted">
                                                     <span>{formatTime(cycle.start_time)}</span>
-                                                    <span className="mx-1 text-gray-300 dark:text-gray-600">→</span>
+                                                    <span className="mx-1 text-muted">→</span>
                                                     <span>{formatTime(cycle.reset_time)}</span>
                                                 </td>
                                                 <td className="py-2 px-3">
-                                                    <span className="text-gray-500">{startPct}%</span>
-                                                    <span className="mx-1 text-gray-300 dark:text-gray-600">→</span>
-                                                    <span className="font-bold text-gray-900 dark:text-white">
+                                                    <span className="text-muted">{startPct}%</span>
+                                                    <span className="mx-1 text-muted">→</span>
+                                                    <span className="font-bold text-fg">
                                                         {latestPct}%
                                                     </span>
                                                 </td>
-                                                <td className="py-2 px-3 font-semibold text-rose-600 dark:text-rose-400">
+                                                <td className="py-2 px-3 font-semibold text-bad-text">
                                                     {consumedPct > 0 ? `-${consumedPct}%` : '0%'}
                                                     {cycle.last_delta_fraction !== 0 && (
-                                                        <span className="text-[10px] font-normal opacity-75 ml-1">
+                                                        <span className="text-xs font-normal opacity-75 ml-1">
                                                             ({cycle.last_delta_fraction < 0 ? `↓${Math.round(Math.abs(cycle.last_delta_fraction) * 100)}%` : `↑${Math.round(cycle.last_delta_fraction * 100)}%`})
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="py-2 px-3 text-gray-800 dark:text-gray-200">
+                                                <td className="py-2 px-3 text-fg">
                                                     {cycle.used_usd != null && cycle.used_usd > 0
                                                         ? formatCurrencyCompact(cycle.used_usd, usedCny, currencyMode)
                                                         : '—'}
@@ -788,27 +788,27 @@ export default function QuotaCycleModal({
                                                     {deltaPct != null ? (
                                                         <span
                                                             className={cn(
-                                                                'px-1.5 py-0.5 rounded text-[10px] font-semibold border',
+                                                                'px-1.5 py-0.5 rounded text-xs font-semibold border',
                                                                 deltaPct > 0
-                                                                    ? 'text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/20'
+                                                                    ? 'text-bad-text bg-bad border-bad'
                                                                     : deltaPct < 0
-                                                                    ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20'
-                                                                    : 'text-gray-500 dark:text-gray-400 bg-gray-500/10 border-gray-500/20'
+                                                                    ? 'text-ok-text bg-ok border-ok'
+                                                                    : 'text-muted bg-fg border-line'
                                                             )}
                                                         >
                                                             {deltaPct > 0 ? `+${deltaPct}%` : `${deltaPct}%`}
                                                         </span>
                                                     ) : (
-                                                        <span className="text-gray-400">—</span>
+                                                        <span className="text-muted">—</span>
                                                     )}
                                                 </td>
                                                 <td className="py-2 px-3">
                                                     {cycle.status === 'active' ? (
-                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200/50 dark:border-emerald-800/50">
+                                                        <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-ok-soft text-ok-text border border-ok">
                                                             {isZh ? '进行中' : 'Active'}
                                                         </span>
                                                     ) : (
-                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 dark:bg-white/10 text-gray-500 dark:text-gray-400">
+                                                        <span className="px-1.5 py-0.5 rounded text-xs font-medium bg-sunk text-muted">
                                                             {isZh ? '已归档' : 'Archived'}
                                                         </span>
                                                     )}
@@ -817,10 +817,10 @@ export default function QuotaCycleModal({
 
                                             {/* 展开的检查点详细轨迹 */}
                                             {isExpanded && cycle.checkpoints?.length > 0 && (
-                                                <tr className="bg-gray-50/50 dark:bg-white/[0.01]">
+                                                <tr className="bg-sunk">
                                                     <td colSpan={9} className="p-3 pl-8">
-                                                        <div className="text-[11px] font-sans font-medium text-gray-600 dark:text-gray-400 mb-1.5 flex items-center gap-1.5">
-                                                            <Clock className="w-3.5 h-3.5 text-indigo-500" />
+                                                        <div className="text-xs font-sans font-medium text-muted mb-1.5 flex items-center gap-1.5">
+                                                            <Clock className="w-3.5 h-3.5 text-accent" />
                                                             <span>{isZh ? '本周期采样检查点轨迹 (最新在前)' : 'Cycle Checkpoint Timeline'}</span>
                                                         </div>
                                                         <div className="flex flex-wrap gap-2">
@@ -837,17 +837,17 @@ export default function QuotaCycleModal({
                                                                 return (
                                                                     <div
                                                                         key={idx}
-                                                                        className="px-2 py-1 rounded bg-white dark:bg-base-200 border border-gray-200/60 dark:border-white/10 text-[10px] font-mono flex items-center gap-1.5 shadow-2xs"
+                                                                        className="px-2 py-1 rounded bg-surface border border-line text-xs font-mono flex items-center gap-1.5"
                                                                     >
-                                                                        <span className="text-gray-400">{timeStr}</span>
-                                                                        <span className="font-bold text-gray-800 dark:text-gray-200">{remPct}%</span>
+                                                                        <span className="text-muted">{timeStr}</span>
+                                                                        <span className="font-bold text-fg">{remPct}%</span>
                                                                         {cp.delta_fraction !== 0 && (
                                                                             <span
                                                                                 className={cn(
                                                                                     'font-semibold',
                                                                                     cp.delta_fraction < 0
-                                                                                        ? 'text-rose-500'
-                                                                                        : 'text-emerald-500'
+                                                                                        ? 'text-bad-text'
+                                                                                        : 'text-ok-text'
                                                                                 )}
                                                                             >
                                                                                 {deltaStr}
@@ -869,7 +869,7 @@ export default function QuotaCycleModal({
                 </div>
 
                 {/* 6. Footer */}
-                <div className="flex items-center justify-between pt-3 mt-2 border-t border-gray-100 dark:border-white/10 shrink-0 text-xs text-gray-400">
+                <div className="flex items-center justify-between pt-3 mt-2 border-t border-line shrink-0 text-xs text-muted">
                     <div>
                         {isZh
                             ? `共计 ${filteredCycles.length} 条周期记录 · 纯本地私密存储`
@@ -877,7 +877,7 @@ export default function QuotaCycleModal({
                     </div>
                     <button
                         onClick={onClose}
-                        className="px-4 py-2 bg-gray-100 dark:bg-base-200 text-gray-700 dark:text-gray-300 font-medium rounded-xl hover:bg-gray-200 dark:hover:bg-base-300 transition-colors"
+                        className="px-4 py-2 bg-sunk text-fg font-medium rounded-xl hover:bg-track transition-colors"
                     >
                         {isZh ? '关闭' : 'Close'}
                     </button>

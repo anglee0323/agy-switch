@@ -24,7 +24,7 @@ export default function AccountSelection({ checked, indeterminate = false, disab
                 disabled={disabled}
                 onChange={onChange}
                 onClick={event => event.stopPropagation()}
-                className="h-4 w-4 shrink-0 accent-blue-600 cursor-pointer disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-base-100"
+                className="h-4 w-4 shrink-0 accent-accent cursor-pointer disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
             />
         </label>
     );

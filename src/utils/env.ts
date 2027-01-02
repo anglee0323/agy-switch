@@ -12,3 +12,6 @@ export const isTauri = () => {
 export const isLinux = () => {
     return navigator.userAgent.toLowerCase().includes('linux');
 };
+
+/** macOS draws the window buttons over the page; other systems keep a native title bar. */
+export const isMac = () => navigator.userAgent.includes('Macintosh');

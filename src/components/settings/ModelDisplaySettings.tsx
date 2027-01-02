@@ -227,12 +227,12 @@ export default function ModelDisplaySettings() {
     const renderIcon = (type: ModelOption['iconType']) => {
         switch (type) {
             case 'claude':
-                return <BrainCircuit className="w-4 h-4 text-purple-600 dark:text-purple-400" />;
+                return <BrainCircuit className="w-4 h-4 text-accent" />;
             case 'gemini':
-                return <Sparkles className="w-4 h-4 text-amber-500 dark:text-amber-400" />;
+                return <Sparkles className="w-4 h-4 text-warn-text" />;
             case 'bot':
             default:
-                return <Bot className="w-4 h-4 text-blue-500 dark:text-blue-400" />;
+                return <Bot className="w-4 h-4 text-accent" />;
         }
     };
 
@@ -246,14 +246,14 @@ export default function ModelDisplaySettings() {
 
     return (
         <div className="space-y-4">
-            <section className="rounded-2xl border border-gray-200/80 bg-white p-5 sm:p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900/80">
+            <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
                 {/* 顶部操作栏：已选数量 + 全选/取消全选 + 实时刷新模型 */}
-                <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-gray-100 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-line">
                     <div className="flex items-center gap-2.5">
-                        <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                        <span className="text-sm font-semibold text-fg">
                             {t('model_display.selected_models', '自定义展示模型')}
                         </span>
-                        <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300">
+                        <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-accent-soft text-accent">
                             {t('model_display.selected_count', { count: currentPinned.length })}
                         </span>
                     </div>
@@ -262,16 +262,16 @@ export default function ModelDisplaySettings() {
                         <button
                             type="button"
                             onClick={handleResetDefault}
-                            className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-1"
+                            className="px-2.5 py-1 text-xs font-medium rounded-lg border border-line bg-sunk text-muted hover:bg-sunk transition-colors flex items-center gap-1"
                             title={t('model_display.reset_default_title', '恢复为推荐的 3 个核心模型')}
                         >
-                            <RotateCcw className="w-3 h-3 text-gray-500" />
+                            <RotateCcw className="w-3 h-3 text-muted" />
                             <span>{t('model_display.reset_default', '恢复推荐')}</span>
                         </button>
                         <button
                             type="button"
                             onClick={handleSelectAll}
-                            className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
+                            className="px-2.5 py-1 text-xs font-medium rounded-lg border border-line bg-sunk text-muted hover:bg-sunk transition-colors"
                         >
                             {isAllSelected ? t('model_display.deselect_all', '取消全选') : t('model_display.select_all', '全选')}
                         </button>
@@ -279,16 +279,16 @@ export default function ModelDisplaySettings() {
                             type="button"
                             disabled={isRefreshing}
                             onClick={handleRefreshLiveModels}
-                            className="px-2.5 py-1 text-xs font-medium rounded-lg border border-gray-200 dark:border-slate-700 bg-gray-50 dark:bg-slate-800 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5"
+                            className="px-2.5 py-1 text-xs font-medium rounded-lg border border-line bg-sunk text-muted hover:bg-sunk transition-colors flex items-center gap-1.5"
                             title={t('model_display.refresh_models', '从账号重新获取最新的模型列表')}
                         >
-                            <RefreshCw className={`w-3 h-3 text-blue-500 ${isRefreshing ? 'animate-spin' : ''}`} />
+                            <RefreshCw className={`w-3 h-3 text-accent ${isRefreshing ? 'animate-spin' : ''}`} />
                             <span>{isRefreshing ? t('model_display.refreshing_models', '正在获取最新模型...') : t('model_display.refresh_models', '刷新最新模型')}</span>
                         </button>
                     </div>
                 </div>
 
-                <p className="mb-4 text-xs text-gray-500 dark:text-gray-400">{t('model_display.availability_hint')}</p>
+                <p className="mb-4 text-xs text-muted">{t('model_display.availability_hint')}</p>
 
                 {/* 分组模型列表 */}
                 <div className="space-y-4">
@@ -298,7 +298,7 @@ export default function ModelDisplaySettings() {
 
                         return (
                             <div key={group.key} className="space-y-2">
-                                <div className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                                <div className="text-xs font-semibold text-fg">
                                     {group.title}
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -310,22 +310,22 @@ export default function ModelDisplaySettings() {
                                                 key={model.id}
                                                 onClick={() => handleToggleModel(model.id)}
                                                 className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer select-none transition-all ${isChecked
-                                                    ? 'border-blue-500/80 bg-blue-50/50 dark:bg-blue-500/10 dark:border-blue-500/60 shadow-xs'
-                                                    : 'border-gray-200/80 dark:border-slate-800/80 bg-gray-50/40 dark:bg-slate-800/30 hover:bg-gray-100/60 dark:hover:bg-slate-800/60'
+                                                    ? 'border-accent bg-accent-soft'
+                                                    : 'border-line bg-sunk hover:bg-sunk'
                                                     }`}
                                             >
                                                 <div className="flex items-center gap-2.5 min-w-0">
                                                     <span className="shrink-0">{renderIcon(model.iconType)}</span>
                                                     <div className="min-w-0">
-                                                        <div className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate" title={model.label}>
+                                                        <div className="text-xs font-semibold text-fg truncate" title={model.label}>
                                                             {model.label}
                                                         </div>
                                                         {sublabel ? (
-                                                            <div className="text-xs text-gray-500 dark:text-gray-400 truncate" title={sublabel}>
+                                                            <div className="text-xs text-muted truncate" title={sublabel}>
                                                                 {sublabel}
                                                             </div>
                                                         ) : (
-                                                            <div className="text-xs font-mono text-gray-500 dark:text-gray-400 truncate" title={model.id}>
+                                                            <div className="text-xs font-mono text-muted truncate" title={model.id}>
                                                                 {model.id}
                                                             </div>
                                                         )}
@@ -334,13 +334,13 @@ export default function ModelDisplaySettings() {
 
                                                 <div className="flex items-center gap-2 shrink-0 ml-2">
                                                     {model.tag && (
-                                                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-gray-200/70 dark:bg-slate-700 text-gray-600 dark:text-gray-300">
+                                                        <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-track text-muted">
                                                             {model.tag}
                                                         </span>
                                                     )}
                                                     <span className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${isChecked
-                                                        ? 'bg-blue-600 border-blue-600 text-white'
-                                                        : 'border-gray-300 dark:border-slate-600 bg-white dark:bg-slate-800'
+                                                        ? 'bg-accent border-accent text-on-accent'
+                                                        : 'border-line bg-surface'
                                                         }`}>
                                                         {isChecked && <Check className="w-3.5 h-3.5 stroke-[2.5]" />}
                                                     </span>
@@ -354,23 +354,23 @@ export default function ModelDisplaySettings() {
                     })}
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-gray-100 dark:border-slate-800 text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+                <div className="mt-4 pt-3 border-t border-line text-xs text-muted leading-relaxed">
                     {t('model_display.hint', '勾选后实时生效。已为您自动合并同系列多档位（如 High/Medium/Low），前台卡片与表格将以最简洁的合并视图监控其实际共享额度。')}
                 </div>
             </section>
 
             {/* 配额价值与多币种换算配置区 */}
-            <section className="bg-white dark:bg-slate-900 border border-gray-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-xs transition-all">
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-slate-800">
+            <section className="bg-surface border border-line rounded-2xl p-5 transition-all">
+                <div className="flex items-center justify-between pb-3 border-b border-line">
                     <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <div className="w-8 h-8 rounded-xl bg-ok-soft text-ok-text flex items-center justify-center">
                             <DollarSign className="w-4 h-4" />
                         </div>
                         <div>
-                            <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                            <h3 className="text-sm font-semibold text-fg">
                                 {t('quota_valuation.section_title', '配额价值与等效 Token 换算')}
                             </h3>
-                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                            <p className="text-xs text-muted">
                                 {t('quota_valuation.section_desc', '结合活跃时间片与真实消耗，双层诚实反推额度等效价值，防虚标爆炸')}
                             </p>
                         </div>
@@ -383,7 +383,7 @@ export default function ModelDisplaySettings() {
                             onChange={(e) => updateValuationConfig({ enabled: e.target.checked })}
                             className="sr-only peer"
                         />
-                        <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all dark:border-gray-600 peer-checked:bg-emerald-600"></div>
+                        <div className="w-11 h-6 bg-track peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-line after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-line after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-ok"></div>
                     </label>
                 </div>
 
@@ -392,10 +392,10 @@ export default function ModelDisplaySettings() {
                         {/* 计价币种与展示模式 */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
-                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                                <label className="block text-xs font-medium text-fg mb-1.5">
                                     {t('quota_valuation.currency_label', '计价币种')}
                                 </label>
-                                <div className="grid grid-cols-3 gap-1.5 bg-gray-50 dark:bg-slate-800/60 p-1 rounded-xl border border-gray-200/80 dark:border-slate-800">
+                                <div className="grid grid-cols-3 gap-1.5 bg-sunk p-1 rounded-xl border border-line">
                                     {(['usd', 'cny', 'both'] as const).map((curr) => (
                                         <button
                                             key={curr}
@@ -403,8 +403,8 @@ export default function ModelDisplaySettings() {
                                             onClick={() => updateValuationConfig({ currency: curr })}
                                             className={`py-1.5 text-xs font-medium rounded-lg transition-all ${
                                                 valuationConfig.currency === curr
-                                                    ? 'bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-xs'
-                                                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
+                                                    ? 'bg-surface text-fg'
+                                                    : 'text-muted hover:text-fg'
                                             }`}
                                         >
                                             {curr === 'usd' ? '$ USD' : curr === 'cny' ? '¥ CNY' : t('quota_valuation.both', '双币对照')}
@@ -414,10 +414,10 @@ export default function ModelDisplaySettings() {
                             </div>
 
                             <div>
-                                <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                                <label className="block text-xs font-medium text-fg mb-1.5">
                                     {t('quota_valuation.mode_label', '展示模式')}
                                 </label>
-                                <div className="grid grid-cols-2 gap-1.5 bg-gray-50 dark:bg-slate-800/60 p-1 rounded-xl border border-gray-200/80 dark:border-slate-800">
+                                <div className="grid grid-cols-2 gap-1.5 bg-sunk p-1 rounded-xl border border-line">
                                     {(['remaining', 'used_and_total'] as const).map((mode) => (
                                         <button
                                             key={mode}
@@ -425,8 +425,8 @@ export default function ModelDisplaySettings() {
                                             onClick={() => updateValuationConfig({ display_mode: mode })}
                                             className={`py-1.5 text-xs font-medium rounded-lg transition-all ${
                                                 valuationConfig.display_mode === mode
-                                                    ? 'bg-white dark:bg-slate-700 text-gray-900 dark:text-white shadow-xs'
-                                                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900'
+                                                    ? 'bg-surface text-fg'
+                                                    : 'text-muted hover:text-fg'
                                             }`}
                                         >
                                             {mode === 'remaining' ? t('quota_valuation.mode_remaining', '等效剩余') : t('quota_valuation.mode_used_and_total', '消耗 / 总额')}
@@ -437,26 +437,26 @@ export default function ModelDisplaySettings() {
                         </div>
 
                         {/* 汇率设置 */}
-                        <div className="p-3.5 bg-gray-50/70 dark:bg-slate-800/40 rounded-xl border border-gray-200/60 dark:border-slate-800/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                        <div className="p-3.5 bg-sunk rounded-xl border border-line flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                             <div className="min-w-0">
-                                <div className="text-xs font-medium text-gray-800 dark:text-gray-200 flex items-center gap-2">
+                                <div className="text-xs font-medium text-fg flex items-center gap-2">
                                     <span>{t('quota_valuation.rate_title', 'USD → CNY 汇率')}</span>
-                                    <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                    <span className="font-mono font-bold text-ok-text">
                                         1 USD = {(liveRate ?? valuationConfig.usd_to_cny_rate).toFixed(4)} CNY
                                     </span>
                                 </div>
-                                <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                                <div className="text-xs text-muted mt-0.5">
                                     {t('quota_valuation.rate_desc', '支持 24 小时自动更新或手动自定义')}
                                 </div>
                             </div>
 
                             <div className="flex items-center gap-2 shrink-0">
-                                <label className="text-xs text-gray-600 dark:text-gray-400 flex items-center gap-1.5 cursor-pointer">
+                                <label className="text-xs text-muted flex items-center gap-1.5 cursor-pointer">
                                     <input
                                         type="checkbox"
                                         checked={valuationConfig.auto_exchange_rate}
                                         onChange={(e) => updateValuationConfig({ auto_exchange_rate: e.target.checked })}
-                                        className="h-4 w-4 accent-blue-600"
+                                        className="h-4 w-4 accent-accent"
                                     />
                                     <span>{t('quota_valuation.auto_rate', '自动同步')}</span>
                                 </label>
@@ -465,7 +465,7 @@ export default function ModelDisplaySettings() {
                                     type="button"
                                     onClick={handleRefreshExchangeRate}
                                     disabled={isRefreshingRate}
-                                    className="p-1.5 rounded-lg border border-gray-200 dark:border-slate-700 text-gray-600 dark:text-gray-300 hover:bg-white dark:hover:bg-slate-700 transition-colors disabled:opacity-50"
+                                    className="p-1.5 rounded-lg border border-line text-muted hover:bg-surface transition-colors disabled:opacity-50"
                                     title={t('common.refresh', '刷新')}
                                 >
                                     <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingRate ? 'animate-spin' : ''}`} />
@@ -484,29 +484,29 @@ export default function ModelDisplaySettings() {
                                                 updateValuationConfig({ usd_to_cny_rate: val });
                                             }
                                         }}
-                                        className="w-20 px-2 py-1 text-xs font-mono bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg text-right"
+                                        className="w-20 px-2 py-1 text-xs font-mono bg-surface border border-line rounded-lg text-right"
                                     />
                                 )}
                             </div>
                         </div>
 
                         {/* 第二层参考上限折算 */}
-                        <div className="pt-2 border-t border-gray-100 dark:border-slate-800">
+                        <div className="pt-2 border-t border-line">
                             <div className="flex items-center justify-between mb-2">
                                 <div>
-                                    <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">
+                                    <span className="text-xs font-semibold text-fg">
                                         {t('quota_valuation.reference_caps_title', '100% 满额基准折算与自定义参考上限')}
                                     </span>
-                                    <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                    <p className="text-xs text-muted">
                                         {t('quota_valuation.reference_caps_desc', '当账号未产生消耗（100%）时，依次取自定义上限或历史样本中位数折算等效价值')}
                                     </p>
                                 </div>
-                                <label className="text-xs text-gray-600 dark:text-gray-400 flex items-center gap-1.5 cursor-pointer shrink-0 ml-2">
+                                <label className="text-xs text-muted flex items-center gap-1.5 cursor-pointer shrink-0 ml-2">
                                     <input
                                         type="checkbox"
                                         checked={valuationConfig.use_reference_cap}
                                         onChange={(e) => updateValuationConfig({ use_reference_cap: e.target.checked })}
-                                        className="h-4 w-4 accent-blue-600"
+                                        className="h-4 w-4 accent-accent"
                                     />
                                     <span>{t('quota_valuation.enable_ref_cap', '启用满额折算')}</span>
                                 </label>
@@ -523,8 +523,8 @@ export default function ModelDisplaySettings() {
                                         { key: 'carbon:5h', label: 'Carbon 5h ($)' },
                                         { key: 'carbon:weekly', label: 'Carbon Weekly ($)' },
                                     ].map((cap) => (
-                                        <div key={cap.key} className="p-2.5 bg-gray-50/70 dark:bg-slate-800/40 rounded-xl border border-gray-200/60 dark:border-slate-800/80">
-                                            <div className="text-[11px] font-medium text-gray-600 dark:text-gray-400 mb-1 truncate" title={cap.label}>
+                                        <div key={cap.key} className="p-2.5 bg-sunk rounded-xl border border-line">
+                                            <div className="text-xs font-medium text-muted mb-1 truncate" title={cap.label}>
                                                 {cap.label}
                                             </div>
                                             <input
@@ -548,7 +548,7 @@ export default function ModelDisplaySettings() {
                                                     }
                                                     updateValuationConfig({ reference_caps_usd: nextMap });
                                                 }}
-                                                className="w-full px-2 py-1 text-xs font-mono bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 rounded-lg text-right"
+                                                className="w-full px-2 py-1 text-xs font-mono bg-surface border border-line rounded-lg text-right"
                                             />
                                         </div>
                                     ))}

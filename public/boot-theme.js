@@ -13,7 +13,7 @@
       document.documentElement.style.setProperty('background-color', 'transparent', 'important');
       document.documentElement.style.setProperty('background', 'transparent', 'important');
     } else {
-      document.documentElement.style.backgroundColor = shouldBeDark ? '#1a1f2e' : '#FAFBFC';
+      document.documentElement.style.backgroundColor = shouldBeDark ? '#1f2024' : '#f4f4f6';
     }
 
     if (shouldBeDark) {

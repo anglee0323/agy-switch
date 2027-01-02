@@ -1,175 +1,62 @@
-
-
-import {
-  Activity,
-  Download,
-  Calendar,
-  Clock,
-  LayoutGrid,
-  List,
-  RefreshCw,
-  Search,
-  Trash2,
-} from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { Activity, RefreshCw, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
-import { request } from "../utils/request";
-import { useConfigStore } from "../stores/useConfigStore";
-import type { BucketValuation, QuotaValuationResponse } from "../utils/quotaValuation";
-import AccountGrid from "../components/accounts/AccountGrid";
+import { save } from "@tauri-apps/plugin-dialog";
+import { format } from "date-fns";
 import AccountTable from "../components/accounts/AccountTable";
 import AddAccountDialog from "../components/accounts/AddAccountDialog";
 import QuotaCycleModal from "../components/accounts/QuotaCycleModal";
 import ModalDialog from "../components/common/ModalDialog";
 import Pagination from "../components/common/Pagination";
 import { showToast } from "../components/common/ToastContainer";
+import Segmented from "../components/ui/Segmented";
+import { getDisplayQuotaModels } from "../config/modelConfig";
+import { fetchAccountQuota, saveAccountExport } from "../services/accountService";
 import { useAccountStore } from "../stores/useAccountStore";
-import { cn } from "../utils/cn";
-import { useTranslation } from "react-i18next";
-import { save } from "@tauri-apps/plugin-dialog";
-import { format } from "date-fns";
-import { saveAccountExport, fetchAccountQuota } from "../services/accountService";
+import { useConfigStore } from "../stores/useConfigStore";
 import type { Account } from "../types/account";
-import { getAccountTier, type AccountTier } from "../utils/accountTier";
+import { accountQuotaLines, nextReset } from "../utils/accountQuota";
 import { needsReauth } from "../utils/accountScope";
+import { getAccountTier, type AccountTier } from "../utils/accountTier";
+import type { BucketValuation, QuotaValuationResponse } from "../utils/quotaValuation";
+import { request } from "../utils/request";
 
-type FilterType = "all" | AccountTier | "reauth";
-type ViewMode = "list" | "grid";
-export type QuotaWindow = "5h" | "weekly";
-
+type Filter = "all" | AccountTier | "reauth";
+type SortOrder = "manual" | "reset" | "last_used";
+const DEFAULT_PAGE_SIZE = 20;
 
 function Accounts() {
   const { t } = useTranslation();
-  const { config } = useConfigStore();
+  const config = useConfigStore(state => state.config);
   const {
-    accounts,
-    currentAccount,
-    fetchAccounts,
-    fetchCurrentAccount,
-    addAccount,
-    deleteAccounts,
-    switchAccount,
-    loading,
-    refreshQuota,
-    reorderAccounts,
-    updateAccountLabel,
+    accounts, currentAccount, fetchAccounts, fetchCurrentAccount, addAccount, deleteAccounts,
+    switchAccount, loading, refreshQuota, reorderAccounts, updateAccountLabel,
   } = useAccountStore();
-  const [valuationsMap, setValuationsMap] = useState<Record<string, BucketValuation[]>>({});
-  const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<FilterType>('all');
-  const [isSearchExpanded, setIsSearchExpanded] = useState(false);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const [viewMode, setViewMode] = useState<ViewMode>(() => {
-    const saved = localStorage.getItem('accounts_view_mode');
-    return (saved === 'list' || saved === 'grid') ? saved : 'list';
-  });
-
-  const [quotaWindow, setQuotaWindow] = useState<QuotaWindow>(() => {
-    const saved = localStorage.getItem('accounts_quota_window');
-    return (saved === '5h' || saved === 'weekly') ? saved : '5h';
-  });
-
-  // Save view mode preference
-  useEffect(() => {
-    localStorage.setItem('accounts_view_mode', viewMode);
-  }, [viewMode]);
-
-  // Save quota window preference
-  useEffect(() => {
-    localStorage.setItem('accounts_quota_window', quotaWindow);
-  }, [quotaWindow]);
+  const [valuations, setValuations] = useState<Record<string, BucketValuation[]>>({});
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sortOrder, setSortOrder] = useState<SortOrder>("manual");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBatchDelete, setIsBatchDelete] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
   const [accountToEditLabel, setAccountToEditLabel] = useState<Account | null>(null);
-  const [labelDraft, setLabelDraft] = useState('');
+  const [labelDraft, setLabelDraft] = useState("");
   const [isSavingLabel, setIsSavingLabel] = useState(false);
   const [refreshingIds, setRefreshingIds] = useState<Set<string>>(new Set());
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
-  const [isCycleModalOpen, setIsCycleModalOpen] = useState(false);
-  const [cycleModalAccountId, setCycleModalAccountId] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-    const resizeObserver = new ResizeObserver((entries) => {
-      for (let entry of entries) {
-        setContainerSize({
-          width: entry.contentRect.width,
-          height: entry.contentRect.height,
-        });
-      }
-    });
-    resizeObserver.observe(containerRef.current);
-    return () => resizeObserver.disconnect();
-  }, []);
-
-  // Pagination State
-  const [currentPage, setCurrentPage] = useState(1);
-  const [localPageSize, setLocalPageSize] = useState<number | null>(() => {
-    const saved = localStorage.getItem("accounts_page_size");
-    return saved ? parseInt(saved) : null;
-  }); // 本地分页大小状态
-
-  // Save page size preference
-  useEffect(() => {
-    if (localPageSize !== null) {
-      localStorage.setItem("accounts_page_size", localPageSize.toString());
-    }
-  }, [localPageSize]);
-
-  // 动态计算分页条数
-  const ITEMS_PER_PAGE = useMemo(() => {
-    // 优先使用本地设置的分页大小
-    if (localPageSize && localPageSize > 0) {
-      return localPageSize;
-    }
-
-    // 回退到原有的动态计算逻辑
-    if (!containerSize.height) return viewMode === "grid" ? 6 : 8;
-
-    const valuationEnabled = config?.quota_valuation?.enabled !== false;
-
-    if (viewMode === "list") {
-      const headerHeight = 36; // 缩深后的表头高度
-      const rowHeight = valuationEnabled ? 96 : 72; // 包含多行模型与折算信息后的实际行高
-      // 计算能容纳多少行, 默认最低 10 行
-      const autoFitCount = Math.floor(
-        (containerSize.height - headerHeight) / rowHeight,
-      );
-      return Math.max(10, autoFitCount);
-    } else {
-      const cardHeight = valuationEnabled ? 220 : 180; // AccountCard 实际高度 (含折算与间距)
-      const gap = 16; // gap-4
-
-      // 匹配 Tailwind 断点逻辑
-      let cols = 1;
-      if (containerSize.width >= 1200)
-        cols = 4; // xl (约为 1280 左右)
-      else if (containerSize.width >= 900)
-        cols = 3; // lg (约为 1024 左右)
-      else if (containerSize.width >= 600) cols = 2; // md (约为 768 左右)
-
-      const rows = Math.max(
-        1,
-        Math.floor((containerSize.height + gap) / (cardHeight + gap)),
-      );
-      return cols * rows;
-    }
-  }, [localPageSize, containerSize, viewMode, config?.quota_valuation?.enabled]);
+  const [cycleHistory, setCycleHistory] = useState<{ accountId?: string } | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(() => {
+    const saved = Number(localStorage.getItem("accounts_page_size"));
+    return Number.isInteger(saved) && saved > 0 ? saved : DEFAULT_PAGE_SIZE;
+  });
 
   const fetchValuations = useCallback(async () => {
     try {
-      const res = await request<QuotaValuationResponse>('get_account_quota_valuations');
-      if (res?.accounts) {
-        const map: Record<string, BucketValuation[]> = {};
-        for (const item of res.accounts) {
-          map[item.account_id] = item.buckets;
-        }
-        setValuationsMap(map);
-      }
+      const response = await request<QuotaValuationResponse>("get_account_quota_valuations");
+      if (response?.accounts) setValuations(Object.fromEntries(response.accounts.map(item => [item.account_id, item.buckets])));
     } catch {
-      // 容错降级
+      // The estimate is optional; quotas stay usable without it.
     }
   }, []);
 
@@ -178,65 +65,47 @@ function Accounts() {
   }, [fetchValuations, accounts, config?.quota_valuation]);
 
   useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    listen('accounts://refreshed', () => {
-      void fetchValuations();
-    }).then((fn) => {
-      unlisten = fn;
-    }).catch(() => {});
-    return () => {
-      unlisten?.();
-    };
+    const unlisten = listen("accounts://refreshed", () => { void fetchValuations(); });
+    return () => { unlisten.then(stop => stop()).catch(() => {}); };
   }, [fetchValuations]);
 
   useEffect(() => {
-    fetchAccounts();
-    fetchCurrentAccount();
+    void fetchAccounts();
+    void fetchCurrentAccount();
   }, [fetchAccounts, fetchCurrentAccount]);
 
-  // Reset pagination when view mode changes to avoid empty pages or confusion
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [viewMode]);
-
-  // 搜索过滤逻辑
-  const searchedAccounts = useMemo(() => {
-    if (!searchQuery) return accounts;
-    const lowQuery = searchQuery.toLowerCase();
-    return accounts.filter((a) => a.email.toLowerCase().includes(lowQuery));
+  const searched = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return query ? accounts.filter(account => [account.email, account.custom_label].some(text => text?.toLowerCase().includes(query))) : accounts;
   }, [accounts, searchQuery]);
 
-  // 计算各筛选状态下的数量 (基于搜索结果)
-  const filterCounts = useMemo(() => {
-    const counts = { all: searchedAccounts.length, pro: 0, ultra: 0, free: 0, unknown: 0, reauth: 0 };
-    searchedAccounts.forEach(account => {
-      counts[getAccountTier(account)]++;
-      if (needsReauth(account)) counts.reauth++;
-    });
-    return counts;
-  }, [searchedAccounts]);
+  const counts = useMemo(() => {
+    const result = { all: searched.length, pro: 0, ultra: 0, free: 0, unknown: 0, reauth: 0 };
+    for (const account of searched) {
+      result[getAccountTier(account)]++;
+      if (needsReauth(account)) result.reauth++;
+    }
+    return result;
+  }, [searched]);
 
-  // 过滤和搜索最终结果
-  const filteredAccounts = useMemo(() => {
-    if (filter === "all") return searchedAccounts;
-    if (filter === "reauth") return searchedAccounts.filter(needsReauth);
-    return searchedAccounts.filter(account => getAccountTier(account) === filter);
-  }, [searchedAccounts, filter]);
+  const visible = useMemo(() => {
+    const matching = filter === "all" ? searched
+      : searched.filter(account => filter === "reauth" ? needsReauth(account) : getAccountTier(account) === filter);
+    if (sortOrder === "manual") return matching;
+    const key = (account: Account) => sortOrder === "last_used"
+      ? -(account.last_used || 0)
+      : nextReset(accountQuotaLines(account, getDisplayQuotaModels(account.quota?.models, config?.pinned_quota_models?.models))) ?? Infinity;
+    return matching.map(account => ({ account, key: key(account) }))
+      .sort((a, b) => a.key === b.key ? 0 : a.key - b.key).map(item => item.account);
+  }, [searched, filter, sortOrder, config?.pinned_quota_models?.models]);
 
-  // Pagination Logic
-  const paginatedAccounts = useMemo(() => {
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredAccounts.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredAccounts, currentPage, ITEMS_PER_PAGE]);
+  const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageAccounts = visible.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  const handlePageChange = (page: number) => {
-    setCurrentPage(page);
-  };
-
-  // 清空选择当过滤改变 并重置分页
   useEffect(() => {
     setSelectedIds(new Set());
-    setCurrentPage(1);
+    setPage(1);
   }, [filter, searchQuery]);
 
   const handleToggleSelect = (id: string) => {
@@ -251,7 +120,7 @@ function Accounts() {
 
   const handleToggleAll = () => {
     // 全选当前页的所有项
-    const currentIds = paginatedAccounts.map((a) => a.id);
+    const currentIds = pageAccounts.map((a) => a.id);
     const allSelected = currentIds.every((id) => selectedIds.has(id));
 
     const newSet = new Set(selectedIds);
@@ -261,10 +130,6 @@ function Accounts() {
       currentIds.forEach((id) => newSet.add(id));
     }
     setSelectedIds(newSet);
-  };
-
-  const handleAddAccount = async (email: string, refreshToken: string) => {
-    await addAccount(email, refreshToken);
   };
 
   const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
@@ -346,7 +211,7 @@ function Accounts() {
     setIsSavingLabel(true);
     try {
       await updateAccountLabel(accountToEditLabel.id, labelDraft.trim());
-      showToast(t('accounts.remark_updated', '备注已更新'), 'success');
+      showToast(t('accounts.remark_updated'), 'success');
       setAccountToEditLabel(null);
       setLabelDraft('');
     } catch (error) {
@@ -379,10 +244,8 @@ function Accounts() {
     setIsBatchDelete(false);
     try {
       const ids = Array.from(selectedIds);
-      console.log("[Accounts] Batch deleting:", ids);
       await deleteAccounts(ids);
       setSelectedIds(new Set());
-      console.log("[Accounts] Batch delete success");
       showToast(t("common.success"), "success");
     } catch (error) {
       console.error("[Accounts] Batch delete failed:", error);
@@ -392,10 +255,6 @@ function Accounts() {
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRefreshConfirmOpen, setIsRefreshConfirmOpen] = useState(false);
-
-  const handleRefreshClick = () => {
-    setIsRefreshConfirmOpen(true);
-  };
 
   const executeRefresh = async () => {
     setIsRefreshConfirmOpen(false);
@@ -449,8 +308,6 @@ function Accounts() {
           `${t("common.success")}: ${successCount}, ${t("common.error")}: ${failedCount}`,
           "warning",
         );
-        // You might want to show details in a different way, but for toast, keep it simple or use a "view details" action if supported.
-        // For now, simpler toast is better than a huge alert.
         if (details.length > 0) {
           console.warn("Refresh failures:", details);
         }
@@ -463,398 +320,110 @@ function Accounts() {
     }
   };
 
+  const selectedCount = selectedIds.size;
+  const filters = ([
+    ["all", true], ["pro", true], ["ultra", true], ["free", true],
+    ["unknown", counts.unknown > 0], ["reauth", counts.reauth > 0],
+  ] as [Filter, boolean][])
+    .filter(([value, shown]) => shown || value === filter)
+    .map(([value]) => ({
+      value,
+      label: t(value === "reauth" ? "accounts.needs_reauth" : `accounts.${value}`),
+      count: counts[value],
+      title: value === "reauth" ? t("accounts.needs_reauth_tooltip") : undefined,
+    }));
+
   return (
-    <div className="h-full flex flex-col p-5 gap-4 max-w-7xl mx-auto w-full">
-      {/* 顶部工具栏:搜索、过滤和操作按钮 */}
-      <div className="flex-none flex flex-wrap items-center gap-2">
-        {/* 搜索框 - 响应式:大屏显示输入框,小屏显示图标 */}
-        <div className="hidden lg:block flex-none w-48 relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input
-            type="text"
-            placeholder={t('accounts.search_placeholder')}
-            className="w-full pl-9 pr-4 py-2 bg-white dark:bg-base-100 text-sm text-gray-900 dark:text-base-content border border-gray-200 dark:border-base-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent placeholder:text-gray-400 dark:placeholder:text-gray-500"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-
-        {/* 搜索按钮 - 小屏显示 */}
-        <div className="lg:hidden relative">
-          {!isSearchExpanded ? (
-            <button
-              onClick={() => {
-                setIsSearchExpanded(true);
-                setTimeout(() => searchInputRef.current?.focus(), 100);
-              }}
-              className="p-2 bg-gray-100 dark:bg-base-200 hover:bg-gray-200 dark:hover:bg-base-100 rounded-lg transition-colors"
-              title={t('accounts.search_placeholder')}
-            >
-              <Search className="w-4 h-4 text-gray-600 dark:text-gray-300" />
-            </button>
-          ) : (
-            <div className="absolute left-0 top-0 z-10 w-64 flex items-center gap-1">
-              <div className="flex-1 relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  placeholder={t('accounts.search_placeholder')}
-                  className="w-full pl-9 pr-4 py-2 bg-white dark:bg-base-100 text-sm text-gray-900 dark:text-base-content border border-gray-200 dark:border-base-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent placeholder:text-gray-400 dark:placeholder:text-gray-500 shadow-lg"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onBlur={() => setIsSearchExpanded(false)}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 配额周期切换 (5H / 7天周配额) */}
-        <div className="flex gap-1 bg-gray-100 dark:bg-base-200 p-1 rounded-lg shrink-0 items-center">
-          <button
-            className={cn(
-              "px-2 py-1 text-xs font-semibold rounded-md transition-all flex items-center gap-1",
-              quotaWindow === "5h"
-                ? "bg-white dark:bg-base-100 text-blue-600 dark:text-blue-400 shadow-sm"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-base-content",
-            )}
-            onClick={() => setQuotaWindow("5h")}
-            title={t("accounts.quota_window_5h", "5小时滑动配额")}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>5H</span>
-          </button>
-          <button
-            className={cn(
-              "px-2 py-1 text-xs font-semibold rounded-md transition-all flex items-center gap-1",
-              quotaWindow === "weekly"
-                ? "bg-white dark:bg-base-100 text-blue-600 dark:text-blue-400 shadow-sm"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-base-content",
-            )}
-            onClick={() => setQuotaWindow("weekly")}
-            title={t("accounts.quota_window_weekly", "7天周配额")}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>{t("accounts.quota_window_weekly_short", "周配额")}</span>
-          </button>
-        </div>
-
-        {/* 视图切换按钮组 */}
-        <div className="flex gap-1 bg-gray-100 dark:bg-base-200 p-1 rounded-lg shrink-0">
-          <button
-            className={cn(
-              "p-1.5 rounded-md transition-all",
-              viewMode === "list"
-                ? "bg-white dark:bg-base-100 text-blue-600 dark:text-blue-400 shadow-sm"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-base-content",
-            )}
-            onClick={() => setViewMode("list")}
-            title={t("accounts.views.list")}
-          >
-            <List className="w-4 h-4" />
-          </button>
-          <button
-            className={cn(
-              "p-1.5 rounded-md transition-all",
-              viewMode === "grid"
-                ? "bg-white dark:bg-base-100 text-blue-600 dark:text-blue-400 shadow-sm"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-base-content",
-            )}
-            onClick={() => setViewMode("grid")}
-            title={t("accounts.views.grid")}
-          >
-            <LayoutGrid className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* 过滤按钮组 - 图标化响应式 */}
-        <div className="flex gap-0.5 bg-gray-100/80 dark:bg-base-200 p-1 rounded-xl border border-gray-200/50 dark:border-white/5 shrink-0">
-          {/* 全部 */}
-          <button
-            className={cn(
-              "px-2 md:px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1 md:gap-1.5 whitespace-nowrap shrink-0",
-              filter === 'all'
-                ? "bg-white dark:bg-base-100 text-blue-600 dark:text-blue-400 shadow-sm ring-1 ring-black/5"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-base-content hover:bg-white/40"
-            )}
-            onClick={() => setFilter('all')}
-            title={`${t('accounts.all')} (${filterCounts.all})`}
-          >
-            <span className="hidden md:inline">{t('accounts.all')}</span>
-            <span className={cn(
-              "px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors",
-              filter === 'all'
-                ? "bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400"
-                : "bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
-            )}>
-              {filterCounts.all}
-            </span>
-          </button>
-
-          {/* PRO */}
-          <button
-            className={cn(
-              "px-2 md:px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1 md:gap-1.5 whitespace-nowrap shrink-0",
-              filter === 'pro'
-                ? "bg-white dark:bg-base-100 text-blue-600 dark:text-blue-400 shadow-sm ring-1 ring-black/5"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-base-content hover:bg-white/40"
-            )}
-            onClick={() => setFilter('pro')}
-            title={`${t('accounts.pro')} (${filterCounts.pro})`}
-          >
-            <span className="hidden md:inline">{t('accounts.pro')}</span>
-            <span className={cn(
-              "px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors",
-              filter === 'pro'
-                ? "bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400"
-                : "bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
-            )}>
-              {filterCounts.pro}
-            </span>
-          </button>
-
-          {/* ULTRA */}
-          <button
-            className={cn(
-              "flex px-2 lg:px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all items-center gap-1 lg:gap-1.5 whitespace-nowrap shrink-0",
-              filter === 'ultra'
-                ? "bg-white dark:bg-base-100 text-blue-600 dark:text-blue-400 shadow-sm ring-1 ring-black/5"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-base-content hover:bg-white/40"
-            )}
-            onClick={() => setFilter('ultra')}
-            title={`${t('accounts.ultra')} (${filterCounts.ultra})`}
-          >
-            <span className="hidden md:inline">{t('accounts.ultra')}</span>
-            <span className={cn(
-              "px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors",
-              filter === 'ultra'
-                ? "bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400"
-                : "bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
-            )}>
-              {filterCounts.ultra}
-            </span>
-          </button>
-
-          {/* FREE */}
-          <button
-            className={cn(
-              "flex px-2 lg:px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all items-center gap-1 lg:gap-1.5 whitespace-nowrap shrink-0",
-              filter === 'free'
-                ? "bg-white dark:bg-base-100 text-blue-600 dark:text-blue-400 shadow-sm ring-1 ring-black/5"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-base-content hover:bg-white/40"
-            )}
-            onClick={() => setFilter('free')}
-            title={`${t('accounts.free')} (${filterCounts.free})`}
-          >
-            <span className="hidden md:inline">{t('accounts.free')}</span>
-            <span className={cn(
-              "px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors",
-              filter === 'free'
-                ? "bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400"
-                : "bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
-            )}>
-              {filterCounts.free}
-            </span>
-          </button>
-          {(filterCounts.unknown > 0 || filter === 'unknown') && (
-            <button
-              className={cn(
-                "px-2 md:px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1 md:gap-1.5 whitespace-nowrap shrink-0",
-                filter === 'unknown'
-                  ? "bg-white dark:bg-base-100 text-blue-600 dark:text-blue-400 shadow-sm ring-1 ring-black/5"
-                  : "text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-base-content hover:bg-white/40"
-              )}
-              onClick={() => setFilter('unknown')}
-              title={`${t('accounts.unknown')} (${filterCounts.unknown})`}
-            >
-              <span className="hidden md:inline">{t('accounts.unknown')}</span>
-              <span className={cn(
-                "px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors",
-                filter === 'unknown'
-                  ? "bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400"
-                  : "bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400"
-              )}>
-                {filterCounts.unknown}
-              </span>
-            </button>
-          )}
-          {(filterCounts.reauth > 0 || filter === 'reauth') && (
-            <button
-              className={cn(
-                "px-2 md:px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-1 md:gap-1.5 whitespace-nowrap shrink-0",
-                filter === 'reauth'
-                  ? "bg-white dark:bg-base-100 text-red-600 dark:text-red-400 shadow-sm ring-1 ring-black/5"
-                  : "text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-white/40"
-              )}
-              onClick={() => setFilter('reauth')}
-              title={t('accounts.needs_reauth_tooltip')}
-            >
-              <span className="hidden md:inline">{t('accounts.needs_reauth')}</span>
-              <span className={cn(
-                "px-1.5 py-0.5 rounded-md text-[10px] font-bold transition-colors",
-                filter === 'reauth'
-                  ? "bg-red-100 dark:bg-red-500/20 text-red-600 dark:text-red-400"
-                  : "bg-red-100/70 dark:bg-red-900/30 text-red-600 dark:text-red-400"
-              )}>
-                {filterCounts.reauth}
-              </span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex-1 min-w-[8px]"></div>
-
-        {/* 操作按钮组 */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <AddAccountDialog onAdd={handleAddAccount} showText={false} />
-
-          <button
-            className="px-2.5 py-2 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200/50 dark:border-indigo-800/50 text-xs font-medium rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors flex items-center gap-1.5 shadow-xs whitespace-nowrap shrink-0"
-            onClick={() => {
-              setCycleModalAccountId(undefined);
-              setIsCycleModalOpen(true);
-            }}
-            title={t("accounts.cycle_history_title", "周期额度变化与消耗统计")}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">
-              {t("accounts.cycle_history_btn", "周期变化")}
-            </span>
-          </button>
-
-          {selectedIds.size > 0 && (
-            <>
-              <button
-                className="px-2.5 py-2 bg-red-500 text-white text-xs font-medium rounded-lg hover:bg-red-600 transition-colors flex items-center gap-1.5 shadow-sm"
-                onClick={handleBatchDelete}
-                title={t("accounts.delete_selected", {
-                  count: selectedIds.size,
-                })}
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">
-                  {t("accounts.delete_selected", { count: selectedIds.size })}
-                </span>
-              </button>
-            </>
-          )}
-
-          <button
-            className={`px-2.5 py-2 bg-blue-500 text-white text-xs font-medium rounded-lg hover:bg-blue-600 transition-colors flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0 ${isRefreshing ? "opacity-70 cursor-not-allowed" : ""}`}
-            onClick={handleRefreshClick}
-            disabled={isRefreshing}
-            title={
-              selectedIds.size > 0
-                ? t("accounts.refresh_selected", { count: selectedIds.size })
-                : t("accounts.refresh_all")
-            }
-          >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`}
-            />
-            <span className="hidden xl:inline">
-              {isRefreshing
-                ? t("common.loading")
-                : selectedIds.size > 0
-                  ? t("accounts.refresh_selected", { count: selectedIds.size })
-                  : t("accounts.refresh_all")}
-            </span>
-          </button>
-
-          {selectedIds.size > 0 && (
-            <button
-              className="px-2.5 py-2 bg-emerald-500 text-white text-xs font-medium rounded-lg hover:bg-emerald-600 transition-colors flex items-center gap-1.5 shadow-sm whitespace-nowrap shrink-0"
-              onClick={() => handleExport([...selectedIds])}
-              aria-label={t('accounts.export_selected', { count: selectedIds.size })}
-              title={t('accounts.export_selected', { count: selectedIds.size })}
-            >
-              <Download className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-        </div>
-      </div>
-
-      {/* 账号列表内容区域 */}
-      <div className="flex-1 min-h-0 relative" ref={containerRef}>
-        {viewMode === "list" ? (
-          <div className="h-full bg-white dark:bg-base-100 rounded-2xl shadow-sm border border-gray-100 dark:border-base-200 flex flex-col overflow-hidden">
-            <div className="flex-1 overflow-y-auto">
-              <AccountTable
-                accounts={paginatedAccounts}
-                selectedIds={selectedIds}
-                refreshingIds={refreshingIds}
-                onToggleSelect={handleToggleSelect}
-                onToggleAll={handleToggleAll}
-                currentAccountId={currentAccount?.id || null}
-                switchingAccountId={switchingAccountId}
-                onSwitch={handleSwitch}
-                onRefresh={handleRefresh}
-                onEditLabel={handleEditLabel}
-                onDelete={handleDelete}
-                onExport={id => handleExport([id])}
-                onViewCycleHistory={id => {
-                  setCycleModalAccountId(id);
-                  setIsCycleModalOpen(true);
-                }}
-                onReorder={reorderAccounts}
-                quotaWindow={quotaWindow}
-                valuationsMap={valuationsMap}
-              />
-            </div>
-          </div>
+    <div className="mx-auto flex h-full w-full max-w-[1200px] flex-col px-5 py-4">
+      <h1 className="sr-only">{t("nav.accounts")}</h1>
+      <div className="mb-3 flex min-h-8 shrink-0 flex-wrap items-center gap-2">
+        {selectedCount > 0 ? (
+          <>
+            <span className="mr-auto font-semibold" role="status">{t("accounts.selected_count", { count: selectedCount })}</span>
+            <button type="button" className="btn btn-ghost" onClick={() => setSelectedIds(new Set())}>{t("accounts.clear_selection")}</button>
+            <button type="button" className="btn" disabled={isRefreshing} onClick={() => setIsRefreshConfirmOpen(true)}>{t(isRefreshing ? "common.refreshing" : "common.refresh")}</button>
+            <button type="button" className="btn" onClick={() => void handleExport([...selectedIds])}>{t("accounts.export")}</button>
+            <button type="button" className="btn text-bad-text" onClick={handleBatchDelete}>{t("common.delete")}</button>
+          </>
         ) : (
-          <div className="h-full overflow-y-auto">
-            <AccountGrid
-              accounts={paginatedAccounts}
-              selectedIds={selectedIds}
-              refreshingIds={refreshingIds}
-              onToggleSelect={handleToggleSelect}
-              currentAccountId={currentAccount?.id || null}
-              switchingAccountId={switchingAccountId}
-              onSwitch={handleSwitch}
-              onRefresh={handleRefresh}
-              onEditLabel={handleEditLabel}
-              onDelete={handleDelete}
-              onExport={id => handleExport([id])}
-              onViewCycleHistory={id => {
-                setCycleModalAccountId(id);
-                setIsCycleModalOpen(true);
-              }}
-              onReorder={reorderAccounts}
-              quotaWindow={quotaWindow}
-              valuationsMap={valuationsMap}
-            />
-          </div>
+          <>
+            <label className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden />
+              <input
+                type="search"
+                aria-label={t("accounts.search_placeholder")}
+                placeholder={t("accounts.search_placeholder")}
+                className="field w-[170px] pl-8"
+                value={searchQuery}
+                onChange={event => setSearchQuery(event.target.value)}
+              />
+            </label>
+            <Segmented label={t("accounts.filter")} options={filters} value={filter} onChange={setFilter} />
+            <div className="ml-auto flex items-center gap-2">
+              <button type="button" className="btn btn-icon" aria-label={t("accounts.cycle_history_title")} title={t("accounts.cycle_history_title")} onClick={() => setCycleHistory({})}>
+                <Activity className="h-4 w-4" aria-hidden />
+              </button>
+              <button type="button" className="btn" disabled={isRefreshing || accounts.length === 0} onClick={() => setIsRefreshConfirmOpen(true)}>
+                <RefreshCw className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`} aria-hidden />
+                {t(isRefreshing ? "common.refreshing" : "accounts.refresh_all")}
+              </button>
+              <AddAccountDialog onAdd={addAccount} />
+            </div>
+          </>
         )}
       </div>
 
-      {/* 极简分页 - 无边框浮动样式 */}
-      {filteredAccounts.length > 0 && (
-        <div className="flex-none">
-          <Pagination
-            currentPage={currentPage}
-            totalPages={Math.ceil(filteredAccounts.length / ITEMS_PER_PAGE)}
-            onPageChange={handlePageChange}
-            totalItems={filteredAccounts.length}
-            itemsPerPage={ITEMS_PER_PAGE}
-            onPageSizeChange={(newSize) => {
-              setLocalPageSize(newSize);
-              setCurrentPage(1); // 重置到第一页
-            }}
-            pageSizeOptions={[10, 20, 50, 100]}
+      {pageAccounts.length > 0 ? (
+        <div className="panel min-h-0 overflow-auto">
+          <AccountTable
+            accounts={pageAccounts}
+            selectedIds={selectedIds}
+            refreshingIds={refreshingIds}
+            currentAccountId={currentAccount?.id ?? null}
+            switchingAccountId={switchingAccountId}
+            valuations={valuations}
+            canReorder={sortOrder === "manual"}
+            sortControl={
+              <select aria-label={t("accounts.sort.label")} className="field border-transparent bg-transparent px-1 text-xs text-muted hover:text-fg" value={sortOrder} onChange={event => { setSortOrder(event.target.value as SortOrder); setPage(1); }}>
+                {(["manual", "reset", "last_used"] as const).map(value => <option key={value} value={value}>{t(`accounts.sort.${value}`)}</option>)}
+              </select>
+            }
+            onToggleSelect={handleToggleSelect}
+            onToggleAll={handleToggleAll}
+            onSwitch={id => void handleSwitch(id)}
+            onRefresh={id => void handleRefresh(id)}
+            onEditLabel={handleEditLabel}
+            onDelete={handleDelete}
+            onExport={id => void handleExport([id])}
+            onViewCycleHistory={accountId => setCycleHistory({ accountId })}
+            onReorder={ids => void reorderAccounts(ids)}
           />
         </div>
+      ) : (
+        <div className="panel px-6 py-14 text-center">
+          <p className="font-semibold">{t(loading && !accounts.length ? "common.loading" : accounts.length ? "accounts.empty.no_match" : "accounts.empty.title")}</p>
+          {!(loading && !accounts.length) && <p className="mt-1 text-muted">{t(accounts.length ? "accounts.empty.no_match_desc" : "accounts.empty.desc")}</p>}
+        </div>
       )}
+
+      <Pagination
+        page={currentPage}
+        pageSize={pageSize}
+        total={visible.length}
+        onPageChange={setPage}
+        onPageSizeChange={size => {
+          setPageSize(size);
+          setPage(1);
+          localStorage.setItem("accounts_page_size", String(size));
+        }}
+      />
 
       <ModalDialog
         isOpen={isBatchDelete}
         title={t("accounts.dialog.batch_delete_title")}
-        message={t("accounts.dialog.batch_delete_msg", { count: selectedIds.size })}
-        type="confirm"
+        message={t("accounts.dialog.batch_delete_msg", { count: selectedCount })}
         confirmText={t("common.delete")}
-        isDestructive={true}
+        isDestructive
         onConfirm={executeBatchDelete}
         onCancel={() => setIsBatchDelete(false)}
       />
@@ -862,76 +431,58 @@ function Accounts() {
       <ModalDialog
         isOpen={accountToDelete !== null}
         title={t("accounts.dialog.delete_title")}
-        message={accountToDelete
-          ? `${t("accounts.dialog.delete_msg")}\n\n${accountToDelete.email}`
-          : undefined}
-        type="confirm"
+        message={accountToDelete ? `${t("accounts.dialog.delete_msg")}\n\n${accountToDelete.email}` : undefined}
         confirmText={t("common.delete")}
-        isDestructive={true}
+        isDestructive
         onConfirm={executeDelete}
         onCancel={() => setAccountToDelete(null)}
       />
 
       <ModalDialog
         isOpen={isRefreshConfirmOpen}
-        title={
-          selectedIds.size > 0
-            ? t("accounts.dialog.batch_refresh_title")
-            : t("accounts.dialog.refresh_title")
-        }
-        message={
-          selectedIds.size > 0
-            ? t("accounts.dialog.batch_refresh_msg", {
-              count: selectedIds.size,
-            })
-            : t("accounts.dialog.refresh_msg")
-        }
-        type="confirm"
+        title={t(selectedCount ? "accounts.dialog.batch_refresh_title" : "accounts.dialog.refresh_title")}
+        message={selectedCount ? t("accounts.dialog.batch_refresh_msg", { count: selectedCount }) : t("accounts.dialog.refresh_msg")}
         confirmText={t("common.refresh")}
-        isDestructive={false}
         onConfirm={executeRefresh}
         onCancel={() => setIsRefreshConfirmOpen(false)}
       />
 
       <ModalDialog
         isOpen={accountToEditLabel !== null}
-        title={t('accounts.edit_remark', '编辑备注')}
-        type="confirm"
-        confirmText={isSavingLabel ? t('common.loading') : t('common.save')}
+        title={t("accounts.edit_remark")}
+        confirmText={t(isSavingLabel ? "common.loading" : "common.save")}
         onConfirm={executeUpdateLabel}
         onCancel={cancelEditLabel}
       >
-        <div className="space-y-2">
-          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
-            {t('accounts.remark', '备注')}
-          </label>
+        <label className="block space-y-1.5">
+          <span className="flex justify-between text-muted">
+            <span className="truncate">{accountToEditLabel?.email}</span>
+            <span>{Array.from(labelDraft).length}/15</span>
+          </span>
           <input
             autoFocus
             type="text"
+            aria-label={t("accounts.remark")}
             maxLength={15}
             value={labelDraft}
-            onChange={(event) => setLabelDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
+            onChange={event => setLabelDraft(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 void executeUpdateLabel();
               }
             }}
-            placeholder={t('accounts.remark_placeholder', '输入备注（最多15个字符）')}
-            className="w-full px-3 py-2.5 bg-white dark:bg-base-200 text-gray-900 dark:text-base-content border border-gray-200 dark:border-base-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+            placeholder={t("accounts.remark_placeholder")}
+            className="field h-9 w-full"
           />
-          <div className="text-right text-xs text-gray-400 dark:text-gray-500">
-            {Array.from(labelDraft).length}/15
-          </div>
-        </div>
+        </label>
       </ModalDialog>
 
       <QuotaCycleModal
-        isOpen={isCycleModalOpen}
-        onClose={() => setIsCycleModalOpen(false)}
-        initialAccountId={cycleModalAccountId}
+        isOpen={cycleHistory !== null}
+        onClose={() => setCycleHistory(null)}
+        initialAccountId={cycleHistory?.accountId}
       />
-
     </div>
   );
 }

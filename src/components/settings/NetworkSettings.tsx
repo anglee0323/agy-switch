@@ -81,17 +81,17 @@ export default function NetworkSettings() {
         if (delayed) timer.current = setTimeout(() => void save(), 500);
         else void save();
     };
-    return <section className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 space-y-3">
+    return <section className="rounded-2xl border border-line bg-surface p-5 space-y-3">
         <h3 className="text-base font-semibold">{t('network.title')}</h3>
-        <p className="text-xs text-gray-500 leading-relaxed">{t('network.description')}</p>
+        <p className="text-xs text-muted leading-relaxed">{t('network.description')}</p>
         <div className="flex flex-wrap items-center gap-3">
-            <select aria-label={t('network.mode')} className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" value={mode} disabled={!config} onChange={event => edit({ ...draft.current, proxy_mode: event.target.value as typeof mode })}>
+            <select aria-label={t('network.mode')} className="rounded-lg border border-line bg-sunk px-3 py-2 text-sm" value={mode} disabled={!config} onChange={event => edit({ ...draft.current, proxy_mode: event.target.value as typeof mode })}>
                 <option value="system">{t('network.system')}</option><option value="manual">{t('network.manual')}</option><option value="direct">{t('network.direct')}</option>
             </select>
-            {mode === 'manual' && <input aria-label={t('network.address')} aria-invalid={Boolean(error)} value={url} onChange={event => edit({ ...draft.current, proxy_url: event.target.value }, true)} onBlur={() => void save()} onKeyDown={event => { if (event.key === 'Enter') void save(); }} disabled={!config} placeholder="http://127.0.0.1:7890" className="flex-1 min-w-[220px] rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-800" />}
-            {saving && <span role="status" className="text-xs text-gray-500">{t('network.applying')}</span>}
+            {mode === 'manual' && <input aria-label={t('network.address')} aria-invalid={Boolean(error)} value={url} onChange={event => edit({ ...draft.current, proxy_url: event.target.value }, true)} onBlur={() => void save()} onKeyDown={event => { if (event.key === 'Enter') void save(); }} disabled={!config} placeholder="http://127.0.0.1:7890" className="flex-1 min-w-[220px] rounded-lg border border-line bg-sunk px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent" />}
+            {saving && <span role="status" className="text-xs text-muted">{t('network.applying')}</span>}
         </div>
-        {mode === 'manual' && <p className="text-xs text-gray-500">{t('network.manual_hint')}</p>}
-        {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
+        {mode === 'manual' && <p className="text-xs text-muted">{t('network.manual_hint')}</p>}
+        {error && <p role="alert" className="text-xs text-bad-text">{error}</p>}
     </section>;
 }
