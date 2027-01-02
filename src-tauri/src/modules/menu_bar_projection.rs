@@ -36,7 +36,8 @@ pub fn next_switchable_account(snapshot: &DashboardSnapshot, now: i64) -> Option
     accounts.get(next).copied().filter(|account| Some(account.id.as_str()) != current)
 }
 
-pub fn saved_quota_lines(account: Option<&DashboardEntry>, now: i64, freshness_minutes: i32, language: &str) -> Vec<String> {
+pub fn saved_quota_lines(account: Option<&DashboardEntry>, now: i64, freshness_minutes: impl Into<Option<i32>>, language: &str) -> Vec<String> {
+    let freshness_minutes = freshness_minutes.into();
     let texts = super::i18n::get_tray_texts(language);
     if let Some(account) = account {
         if account.disabled { return vec![texts.disabled]; }
@@ -78,14 +79,14 @@ pub fn carbon_reported(account: &DashboardEntry) -> bool {
     account.quota.iter().flat_map(|q| q.groups.iter().flatten()).any(|g|
         g.buckets.iter().any(|b| quota_pool(&b.bucket_id, &g.display_name) == Some(QuotaPool::Carbon)))
 }
-pub fn carbon_weekly(account: &DashboardEntry, now: i64, freshness_minutes: i32) -> Option<f64> {
+pub fn carbon_weekly(account: &DashboardEntry, now: i64, freshness_minutes: impl Into<Option<i32>>) -> Option<f64> {
     pool_windows(account, now, freshness_minutes, QuotaPool::Carbon)[1]
 }
 pub fn argon_reported(account: &DashboardEntry) -> bool {
     account.quota.iter().flat_map(|q| q.groups.iter().flatten()).any(|g|
         g.buckets.iter().any(|b| quota_pool(&b.bucket_id, &g.display_name) == Some(QuotaPool::Argon)))
 }
-pub fn argon_weekly(account: &DashboardEntry, now: i64, freshness_minutes: i32) -> Option<f64> {
+pub fn argon_weekly(account: &DashboardEntry, now: i64, freshness_minutes: impl Into<Option<i32>>) -> Option<f64> {
     pool_windows(account, now, freshness_minutes, QuotaPool::Argon)[1]
 }
 pub fn argon_reset_label(account: &DashboardEntry, now: i64, zh: bool) -> String {
@@ -96,19 +97,23 @@ pub fn argon_reset_label(account: &DashboardEntry, now: i64, zh: bool) -> String
     if resets.len() > 1 { return if zh { "多组" } else { "Multiple" }.into(); }
     reset_summary(resets.first().copied().unwrap_or(""), now, zh)
 }
-pub fn account_windows(account: &DashboardEntry, now: i64, freshness_minutes: i32) -> [[Option<f64>; 2]; 2] {
+pub fn account_windows(account: &DashboardEntry, now: i64, freshness_minutes: impl Into<Option<i32>>) -> [[Option<f64>; 2]; 2] {
+    let freshness_minutes = freshness_minutes.into();
     let gemini = pool_windows(account, now, freshness_minutes, QuotaPool::Gemini);
     let other = pool_windows(account, now, freshness_minutes, QuotaPool::ThirdParty);
     [[gemini[0], other[0]], [gemini[1], other[1]]]
 }
-fn pool_windows(account: &DashboardEntry, now: i64, freshness_minutes: i32, family: QuotaPool) -> [Option<f64>; 2] {
+fn pool_windows(account: &DashboardEntry, now: i64, freshness_minutes: impl Into<Option<i32>>, family: QuotaPool) -> [Option<f64>; 2] {
     let unavailable = account.read_status != "loaded" || account.disabled
         || (account.validation_blocked && account.validation_blocked_until.is_none_or(|until| until > now))
         || !account.protected_models.is_empty();
     let Some(quota) = &account.quota else { return [None; 2]; };
-    let freshness = i64::from(freshness_minutes.max(1)) * 60;
+    let stale = freshness_minutes.into().is_some_and(|minutes| {
+        let freshness = i64::from(minutes.max(1)) * 60;
+        now - quota.last_updated > freshness
+    });
     if unavailable || quota.is_forbidden || quota.last_updated <= 0
-        || quota.last_updated > now + 300 || now - quota.last_updated > freshness {
+        || quota.last_updated > now + 300 || stale {
         return [None; 2];
     }
     let mut result = [None; 2];
@@ -158,7 +163,8 @@ fn pool_windows(account: &DashboardEntry, now: i64, freshness_minutes: i32, fami
 
 /// Keep the tracked menu's row order fixed while applying newer local observations.
 /// A failed read, removed row or newly hidden account must not retain usable quota.
-pub fn open_menu_windows(snapshot: Option<&DashboardSnapshot>, ids: &[&str], preferences: &MenuBarPreferences, now: i64, freshness_minutes: i32) -> Vec<[[Option<f64>; 2]; 2]> {
+pub fn open_menu_windows(snapshot: Option<&DashboardSnapshot>, ids: &[&str], preferences: &MenuBarPreferences, now: i64, freshness_minutes: impl Into<Option<i32>>) -> Vec<[[Option<f64>; 2]; 2]> {
+    let freshness_minutes = freshness_minutes.into();
     ids.iter().map(|id| snapshot.and_then(|snapshot| snapshot.accounts.iter().find(|account| account.id == *id))
         .filter(|account| visible_account(account, preferences, now))
         .map(|account| account_windows(account, now, freshness_minutes)).unwrap_or([[None; 2]; 2])).collect()
@@ -391,8 +397,10 @@ mod tests {
         let mut account = account(); account.disabled = true;
         assert_eq!(account_windows(&account, 1_790_000_000, 15), [[None; 2]; 2]); account.disabled = false;
         assert_eq!(account_windows(&account, 1_790_001_000, 15), [[None; 2]; 2]);
+        assert_eq!(account_windows(&account, 1_790_086_400, None::<i32>), [[Some(50.0); 2]; 2]);
         account.quota.as_mut().unwrap().last_updated += 301;
         assert_eq!(account_windows(&account, 1_790_000_000, 15), [[None; 2]; 2]);
+        assert_eq!(account_windows(&account, 1_790_000_000, None::<i32>), [[None; 2]; 2]);
     }
     #[test] fn aggregation_keeps_known_zero_and_counts_availability_separately() {
         let windows = [[[Some(100.0), Some(50.0)], [Some(0.0), Some(50.0)]], [[None, Some(50.0)], [Some(100.0), Some(100.0)]]];

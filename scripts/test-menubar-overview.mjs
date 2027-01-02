@@ -106,4 +106,13 @@ test('quota color boundaries and customized cutoffs',()=>{
   for (const [value,tone] of [[19,'critical'],[20,'warning'],[60,'warning'],[61,'healthy'],[null,'unknown'],[NaN,'unknown']]) assert.equal(quotaTone(value,{quota_scope:'all'}),tone);
   assert.equal(quotaTone(70,{quota_scope:'all',green_above:80,red_below:30}),'warning');
 });
+test('null freshness retains recorded manual quotas when auto_refresh is off',()=>{
+  const a=account('manual');a.quota.last_updated-=3600*24;
+  assert.equal(menuBarAccount(a,now,null).windows['5h'].gemini.remaining,80);
+  assert.equal(aggregateMenuBar([menuBarAccount(a,now,null)],'all','5h').remaining,60);
+  const future=account('future');future.quota.last_updated=now/1000+3600;
+  assert.equal(menuBarAccount(future,now,null).windows['5h'].gemini.reason,'stale');
+  const missing=account('missing');missing.quota.last_updated=0;
+  assert.equal(menuBarAccount(missing,now,null).windows['5h'].gemini.reason,'stale');
+});
 console.log(`Menu bar aggregation: ${passed} passed`);
