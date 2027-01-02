@@ -8,6 +8,23 @@ latest record can remain unchanged even after a successful scan.
 A background command can continue after a model response finishes without
 producing further Antigravity token records.
 
+Each scan also saves the token counts it found to `token_usage_ledger.db` in the
+data directory, so deleting a conversation no longer removes its usage from the
+charts. The file holds counts, model names, times and conversation file names for
+90 days, never conversation text. Conversations deleted before the first scan
+cannot be recovered.
+
+Some usage cannot be counted, and the Dashboard says how much when it happens:
+
+- Conversations that Antigravity saved only as encrypted `.pb` files. Some `agy`
+  versions use this format.
+- Conversation databases that could not be read.
+- Records that are too large, or that have no time anywhere in their conversation.
+
+Usage is listed under the model name that Antigravity wrote in the record. This
+can differ from the names on the quota cards. Usage from another computer or from
+the web is not in the local records, so quota can fall without a matching entry.
+
 The Dashboard offers ten optional cards: total, input and output tokens, cache
 hit rate, estimated API cost, first-text latency, body output speed, account
 status, aggregate quota and mean request input. Settings uses the same saved selection

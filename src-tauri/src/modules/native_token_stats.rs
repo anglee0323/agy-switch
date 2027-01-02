@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod ledger;
 mod performance;
 pub use performance::RecentPerformance;
 
@@ -78,7 +79,11 @@ pub struct LocalTokenUsageSummary {
     pub databases_scanned: u64,
     pub generations_scanned: u64,
     pub skipped_large_records: u64,
+    /// Records that hold tokens but no time in their whole conversation.
+    pub skipped_undated_records: u64,
     pub unreadable_databases: u64,
+    /// Recent conversations in Antigravity's encrypted `.pb` format, which has no readable usage.
+    pub unsupported_conversations: u64,
     pub last_activity: Option<i64>,
     pub generated_at: i64,
 }
@@ -94,51 +99,117 @@ pub(crate) struct GenerationEvent {
 }
 
 pub(crate) fn read_recent_generation_events(since_timestamp: i64) -> Result<Vec<GenerationEvent>, String> {
-    let since_date = chrono::Local.timestamp_opt(since_timestamp, 0)
+    let since = Local
+        .timestamp_opt(since_timestamp, 0)
         .single()
-        .map(|dt| dt.date_naive())
-        .unwrap_or_else(|| chrono::Local::now().date_naive() - chrono::Duration::days(35));
-    let database_paths = discover_database_files().unwrap_or_default();
-    let archive_path = token_archive_path().ok();
-    read_generation_events_internal(&database_paths, archive_path.as_deref(), since_date)
+        .map(|time| time.date_naive())
+        .unwrap_or_else(|| Local::now().date_naive() - Duration::days(35));
+    Ok(collect_usage(
+        &discover_conversations(since)?.databases,
+        token_archive_path().ok().as_deref(),
+        ledger_path().as_deref(),
+        since,
+    )
+    .events)
 }
 
-pub(crate) fn read_generation_events_internal(
+#[derive(Default)]
+struct CollectedUsage {
+    /// Oldest first.
+    events: Vec<GenerationEvent>,
+    performance_samples: Vec<performance::Sample>,
+    databases_scanned: u64,
+    generations_scanned: u64,
+    skipped_large_records: u64,
+    skipped_undated_records: u64,
+    unreadable_databases: u64,
+}
+
+/// Reads every store once. A generation held by several counts once: archive, then live, then ledger.
+fn collect_usage(
     database_paths: &[PathBuf],
     archive_path: Option<&Path>,
-    since: chrono::NaiveDate,
-) -> Result<Vec<GenerationEvent>, String> {
-    let live_source_keys = database_paths
-        .iter()
-        .map(|path| source_key_for_database(path))
-        .collect::<HashSet<_>>();
-
-    let mut events = Vec::new();
-    let archived = if let Some(path) = archive_path {
-        if path.is_file() {
-            scan_archive(path, since, &live_source_keys).unwrap_or_default()
-        } else {
+    ledger_path: Option<&Path>,
+    since: NaiveDate,
+) -> CollectedUsage {
+    let mut usage = CollectedUsage::default();
+    let archived = match archive_path.filter(|path| path.is_file()) {
+        Some(path) => scan_archive(path, since).unwrap_or_else(|error| {
+            usage.unreadable_databases += 1;
+            crate::modules::logger::log_warn(&format!(
+                "无法读取本地 Token 归档 {}: {}",
+                path.display(),
+                error
+            ));
             ArchivedTokenData::default()
-        }
-    } else {
-        ArchivedTokenData::default()
+        }),
+        None => ArchivedTokenData::default(),
     };
-    events.extend(archived.events);
+    let mut sources = archived.source_keys;
+    usage.generations_scanned = archived.generations_scanned;
+    usage.skipped_large_records = archived.skipped_large_records;
+    let mut events = archived.events;
 
+    let no_ids = HashSet::new();
     for path in database_paths {
         let source_key = source_key_for_database(path);
         let archived_ids = archived
             .generation_ids_by_source
             .get(&source_key)
-            .cloned()
-            .unwrap_or_default();
-        if let Ok(result) = scan_database(path, since, &archived_ids) {
-            events.extend(result.events);
+            .unwrap_or(&no_ids);
+        match scan_database(path, since, archived_ids) {
+            Ok(result) => {
+                usage.generations_scanned += result.generations_scanned;
+                usage.skipped_large_records += result.skipped_large_records;
+                usage.skipped_undated_records += result.skipped_undated_records;
+                usage.performance_samples.extend(result.performance_samples);
+                events.extend(
+                    result
+                        .events
+                        .into_iter()
+                        .map(|(idx, event)| ((source_key.clone(), idx), event)),
+                );
+            }
+            Err(error) => {
+                usage.unreadable_databases += 1;
+                crate::modules::logger::log_warn(&format!(
+                    "无法读取 Antigravity 本地 Token 数据库 {}: {}",
+                    path.display(),
+                    error
+                ));
+            }
         }
+        sources.insert(source_key);
     }
+    usage.databases_scanned = sources.len() as u64;
 
-    events.sort_by_key(|event| event.timestamp_seconds);
-    Ok(events)
+    let deleted = ledger_path.map_or_else(Vec::new, |path| {
+        let since_seconds = since
+            .and_hms_opt(0, 0, 0)
+            .and_then(|start| Local.from_local_datetime(&start).earliest())
+            .map_or(0, |start| start.timestamp());
+        ledger::sync(path, &events, since_seconds, Local::now().timestamp()).unwrap_or_else(
+            |error| {
+                crate::modules::logger::log_warn(&format!(
+                    "无法更新本地 Token 用量账本 {}: {}",
+                    path.display(),
+                    error
+                ));
+                Vec::new()
+            },
+        )
+    });
+
+    usage.events = events.into_iter().map(|(_, event)| event).collect();
+    usage.events.extend(deleted);
+    usage.events.sort_by_key(|event| event.timestamp_seconds);
+    usage
+}
+
+fn ledger_path() -> Option<PathBuf> {
+    crate::modules::account::get_data_dir()
+        .ok()
+        .map(|directory| directory.join(ledger::FILE_NAME))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -152,69 +223,13 @@ pub fn get_local_token_usage() -> Result<LocalTokenUsageSummary, String> {
     let now = Local::now();
     let today = now.date_naive();
     let start_30_days = today - Duration::days(29);
-    let database_paths = discover_database_files()?;
-    let live_source_keys = database_paths
-        .iter()
-        .map(|path| source_key_for_database(path))
-        .collect::<HashSet<_>>();
-
-    let mut events = Vec::new();
-    let mut performance_samples = Vec::new();
-    let mut scanned_sources = HashSet::new();
-    let mut generations_scanned = 0_u64;
-    let mut skipped_large_records = 0_u64;
-    let mut unreadable_databases = 0_u64;
-
-    let archive_path = token_archive_path()?;
-    let archived = if archive_path.is_file() {
-        match scan_archive(&archive_path, start_30_days, &live_source_keys) {
-            Ok(result) => result,
-            Err(error) => {
-                unreadable_databases += 1;
-                crate::modules::logger::log_warn(&format!(
-                    "无法读取本地 Token 归档 {}: {}",
-                    archive_path.display(),
-                    error
-                ));
-                ArchivedTokenData::default()
-            }
-        }
-    } else {
-        ArchivedTokenData::default()
-    };
-
-    scanned_sources.extend(archived.source_keys.iter().cloned());
-    generations_scanned += archived.generations_scanned;
-    skipped_large_records += archived.skipped_large_records;
-    events.extend(archived.events.iter().cloned());
-
-    for path in &database_paths {
-        let source_key = source_key_for_database(path);
-        scanned_sources.insert(source_key.clone());
-        let archived_ids = archived
-            .generation_ids_by_source
-            .get(&source_key)
-            .cloned()
-            .unwrap_or_default();
-        match scan_database(path, start_30_days, &archived_ids) {
-            Ok(result) => {
-                generations_scanned += result.generations_scanned;
-                skipped_large_records += result.skipped_large_records;
-                events.extend(result.events);
-                performance_samples.extend(result.performance_samples);
-            }
-            Err(error) => {
-                unreadable_databases += 1;
-                crate::modules::logger::log_warn(&format!(
-                    "无法读取 Antigravity 本地 Token 数据库 {}: {}",
-                    path.display(),
-                    error
-                ));
-            }
-        }
-    }
-
-    events.sort_by_key(|event| event.timestamp_seconds);
+    let conversations = discover_conversations(start_30_days)?;
+    let usage = collect_usage(
+        &conversations.databases,
+        Some(&token_archive_path()?),
+        ledger_path().as_deref(),
+        start_30_days,
+    );
 
     let yesterday = today - Duration::days(1);
     let mut today_totals = LocalTokenTotals::default();
@@ -231,7 +246,7 @@ pub fn get_local_token_usage() -> Result<LocalTokenUsageSummary, String> {
     let mut by_model_30_days: BTreeMap<String, LocalTokenTotals> = BTreeMap::new();
     let mut last_activity = None;
 
-    for event in events {
+    for event in usage.events {
         let Some(date_time) = Local.timestamp_opt(event.timestamp_seconds, 0).single() else {
             continue;
         };
@@ -306,7 +321,7 @@ pub fn get_local_token_usage() -> Result<LocalTokenUsageSummary, String> {
         .collect();
 
     Ok(LocalTokenUsageSummary {
-        recent_performance: performance::summarize(performance_samples, now.timestamp()),
+        recent_performance: performance::summarize(usage.performance_samples, now.timestamp()),
         today: today_totals,
         yesterday: yesterday_totals,
         last_3_days: last_3_days_totals,
@@ -319,10 +334,12 @@ pub fn get_local_token_usage() -> Result<LocalTokenUsageSummary, String> {
         by_model_3_days: model_totals(by_model_3_days),
         by_model_7_days: model_totals(by_model_7_days),
         by_model: model_totals(by_model_30_days),
-        databases_scanned: scanned_sources.len() as u64,
-        generations_scanned,
-        skipped_large_records,
-        unreadable_databases,
+        databases_scanned: usage.databases_scanned,
+        generations_scanned: usage.generations_scanned,
+        skipped_large_records: usage.skipped_large_records,
+        skipped_undated_records: usage.skipped_undated_records,
+        unreadable_databases: usage.unreadable_databases,
+        unsupported_conversations: conversations.unsupported,
         last_activity,
         generated_at: now.timestamp(),
     })
@@ -362,15 +379,16 @@ fn is_within_last_days(date: NaiveDate, today: NaiveDate, days: i64) -> bool {
 }
 
 struct DatabaseScanResult {
-    events: Vec<GenerationEvent>,
+    events: Vec<(i64, GenerationEvent)>,
     performance_samples: Vec<performance::Sample>,
     generations_scanned: u64,
     skipped_large_records: u64,
+    skipped_undated_records: u64,
 }
 
 #[derive(Default)]
 struct ArchivedTokenData {
-    events: Vec<GenerationEvent>,
+    events: Vec<(ledger::GenerationKey, GenerationEvent)>,
     source_keys: HashSet<String>,
     generation_ids_by_source: HashMap<String, HashSet<i64>>,
     generations_scanned: u64,
@@ -408,7 +426,6 @@ fn source_key_for_database(path: &Path) -> String {
 fn scan_archive(
     path: &Path,
     since: NaiveDate,
-    live_source_keys: &HashSet<String>,
 ) -> Result<ArchivedTokenData, String> {
     let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|error| error.to_string())?;
@@ -442,13 +459,11 @@ fn scan_archive(
         let source_key: String = row.get(0).map_err(|error| error.to_string())?;
         let generation_idx: i64 = row.get(1).map_err(|error| error.to_string())?;
         result.source_keys.insert(source_key.clone());
-        if live_source_keys.contains(&source_key) {
-            result
-                .generation_ids_by_source
-                .entry(source_key.clone())
-                .or_default()
-                .insert(generation_idx);
-        }
+        result
+            .generation_ids_by_source
+            .entry(source_key.clone())
+            .or_default()
+            .insert(generation_idx);
         result.generations_scanned = result.generations_scanned.saturating_add(1);
 
         let valid: i64 = row.get(8).map_err(|error| error.to_string())?;
@@ -497,7 +512,7 @@ fn scan_archive(
             continue;
         };
         if date_time.date_naive() >= since {
-            result.events.push(event);
+            result.events.push(((source_key, generation_idx), event));
         }
     }
 
@@ -582,7 +597,9 @@ fn scan_database(
         .unwrap_or("antigravity");
     let mut generations_scanned = 0_u64;
     let mut skipped_large_records = 0_u64;
+    let mut skipped_undated_records = 0_u64;
     let mut generation_ordinal = 0_usize;
+    let mut nearest_timestamp = None;
 
     while let Some(row) = rows.next().map_err(|error| error.to_string())? {
         let generation_idx: i64 = row.get(0).map_err(|error| error.to_string())?;
@@ -603,6 +620,8 @@ fn scan_database(
         let blob: Vec<u8> = row.get(1).map_err(|error| error.to_string())?;
         let (step_timestamp, text_complete) = step_records.get(current_ordinal)
             .copied().unwrap_or((None, false));
+        // Some generations have no step of their own; the previous step is the closest known time.
+        nearest_timestamp = step_timestamp.or(nearest_timestamp);
         if text_complete {
             if let Some(sample) = performance::sample(&blob, step_timestamp, source) {
                 performance_samples.push(sample);
@@ -611,7 +630,10 @@ fn scan_database(
         if archived {
             continue;
         }
-        let Some(event) = generation_event(&blob, step_timestamp) else {
+        let Some(event) = generation_event(&blob, nearest_timestamp) else {
+            if generation_event(&blob, Some(0)).is_some() {
+                skipped_undated_records = skipped_undated_records.saturating_add(1);
+            }
             continue;
         };
 
@@ -619,7 +641,7 @@ fn scan_database(
             continue;
         };
         if date_time.date_naive() >= since {
-            events.push(event);
+            events.push((generation_idx, event));
         }
     }
 
@@ -628,20 +650,31 @@ fn scan_database(
         performance_samples,
         generations_scanned,
         skipped_large_records,
+        skipped_undated_records,
     })
 }
 
-fn discover_database_files() -> Result<Vec<PathBuf>, String> {
+#[derive(Default)]
+struct Conversations {
+    databases: Vec<PathBuf>,
+    unsupported: u64,
+}
+
+fn discover_conversations(since: NaiveDate) -> Result<Conversations, String> {
     let Some(home) = dirs::home_dir() else {
         return Err("无法定位用户目录".to_string());
     };
     let gemini_home = home.join(GEMINI_DIR);
     if !gemini_home.exists() {
-        return Ok(Vec::new());
+        return Ok(Conversations::default());
     }
+    discover_conversations_in(&gemini_home, since)
+}
 
+fn discover_conversations_in(gemini_home: &Path, since: NaiveDate) -> Result<Conversations, String> {
     let mut paths = Vec::new();
-    let entries = fs::read_dir(&gemini_home).map_err(|error| error.to_string())?;
+    let mut unsupported = 0_u64;
+    let entries = fs::read_dir(gemini_home).map_err(|error| error.to_string())?;
     for entry in entries {
         let entry = entry.map_err(|error| error.to_string())?;
         let file_name = entry.file_name();
@@ -657,16 +690,24 @@ fn discover_database_files() -> Result<Vec<PathBuf>, String> {
         for conversation_entry in conversation_entries {
             let conversation_entry = conversation_entry.map_err(|error| error.to_string())?;
             let path = conversation_entry.path();
-            if path.extension().and_then(|extension| extension.to_str()) != Some("db") {
-                continue;
+            match path.extension().and_then(|extension| extension.to_str()) {
+                Some("db") => paths.push(fs::canonicalize(&path).unwrap_or(path)),
+                // A conversation that also has a database is counted from there.
+                Some("pb") if !path.with_extension("db").exists() => {
+                    let recent = conversation_entry
+                        .metadata()
+                        .and_then(|metadata| metadata.modified())
+                        .is_ok_and(|time| chrono::DateTime::<Local>::from(time).date_naive() >= since);
+                    unsupported += u64::from(recent);
+                }
+                _ => {}
             }
-            paths.push(fs::canonicalize(&path).unwrap_or(path));
         }
     }
 
     paths.sort();
     paths.dedup();
-    Ok(paths)
+    Ok(Conversations { databases: paths, unsupported })
 }
 
 fn decode_varint(bytes: &[u8], offset: usize) -> Option<(u64, usize)> {
@@ -943,12 +984,10 @@ mod tests {
         drop(archive);
 
         let since = NaiveDate::from_ymd_opt(2026, 1, 1).expect("date should be valid");
-        let live_source_keys = HashSet::from([source_key.to_string()]);
-        let archived =
-            scan_archive(&archive_path, since, &live_source_keys).expect("archive should scan");
+        let archived = scan_archive(&archive_path, since).expect("archive should scan");
         assert_eq!(archived.generations_scanned, 1);
         assert_eq!(archived.events.len(), 1);
-        assert_eq!(archived.events[0].total_tokens, 380);
+        assert_eq!(archived.events[0].1.total_tokens, 380);
         assert!(archived.source_keys.contains(source_key));
 
         let live = scan_database(
@@ -979,5 +1018,103 @@ mod tests {
         let wrapped = bytes_field(4, &usage);
         let blob = bytes_field(1, &wrapped);
         assert!(generation_event(&blob, Some(1_800_000_000)).is_none());
+    }
+
+    fn conversation(path: &Path, generations: &[(i64, &[u8])], step_times: &[u64]) {
+        let connection = Connection::open(path).expect("conversation should open");
+        connection
+            .execute_batch(
+                "CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB NOT NULL);
+                 CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, metadata BLOB);",
+            )
+            .expect("schema should be created");
+        for (idx, blob) in generations {
+            connection
+                .execute("INSERT INTO gen_metadata VALUES (?1, ?2)", rusqlite::params![idx, blob])
+                .expect("generation should be inserted");
+        }
+        for (idx, time) in step_times.iter().enumerate() {
+            let metadata = bytes_field(1, &varint_field(1, *time));
+            connection
+                .execute("INSERT INTO steps VALUES (?1, 15, ?2)", rusqlite::params![idx as i64, metadata])
+                .expect("step should be inserted");
+        }
+    }
+
+    fn undated_blob() -> Vec<u8> {
+        let usage = [varint_field(2, 10), varint_field(3, 5)].concat();
+        bytes_field(1, &[bytes_field(4, &usage), bytes_field(19, b"gemini-test")].concat())
+    }
+
+    #[test]
+    fn keeps_usage_after_its_conversation_is_deleted() {
+        let directory = tempfile::tempdir().expect("temporary directory should be created");
+        let live_path = directory.path().join("conversation.db");
+        let ledger_path = directory.path().join(ledger::FILE_NAME);
+        let now = Local::now();
+        let since = now.date_naive() - Duration::days(29);
+        conversation(&live_path, &[(0, &undated_blob())], &[now.timestamp() as u64]);
+        let databases = [live_path.clone()];
+
+        for _ in 0..2 {
+            let usage = collect_usage(&databases, None, Some(&ledger_path), since);
+            assert_eq!(usage.events.len(), 1, "a live generation counts once");
+        }
+
+        fs::remove_file(&live_path).expect("conversation should be deleted");
+        let usage = collect_usage(&[], None, Some(&ledger_path), since);
+        assert_eq!(usage.events.len(), 1);
+        assert_eq!(usage.events[0].total_tokens, 15);
+        assert_eq!(usage.events[0].model, "gemini-test");
+        let later = collect_usage(&[], None, Some(&ledger_path), now.date_naive() + Duration::days(1));
+        assert!(later.events.is_empty());
+    }
+
+    #[test]
+    fn an_unusable_ledger_does_not_hide_live_usage() {
+        let directory = tempfile::tempdir().expect("temporary directory should be created");
+        let live_path = directory.path().join("conversation.db");
+        let ledger_path = directory.path().join(ledger::FILE_NAME);
+        fs::write(&ledger_path, "not a database, but longer than one hundred bytes ".repeat(4))
+            .expect("broken ledger should be written");
+        let now = Local::now();
+        conversation(&live_path, &[(0, &undated_blob())], &[now.timestamp() as u64]);
+        let usage = collect_usage(&[live_path], None, Some(&ledger_path), now.date_naive());
+        assert_eq!(usage.events.len(), 1);
+    }
+
+    #[test]
+    fn dates_a_generation_without_its_own_step_from_the_previous_step() {
+        let directory = tempfile::tempdir().expect("temporary directory should be created");
+        let since = NaiveDate::from_ymd_opt(2026, 1, 1).expect("date should be valid");
+        let blob = undated_blob();
+        let dated = directory.path().join("dated.db");
+        conversation(&dated, &[(0, &blob), (1, &blob)], &[1_800_000_000]);
+        let usage = collect_usage(&[dated], None, None, since);
+        let times: Vec<_> = usage.events.iter().map(|event| event.timestamp_seconds).collect();
+        assert_eq!(times, [1_800_000_000, 1_800_000_000]);
+
+        let undated = directory.path().join("undated.db");
+        conversation(&undated, &[(0, &blob)], &[]);
+        let usage = collect_usage(&[undated], None, None, since);
+        assert!(usage.events.is_empty());
+        assert_eq!(usage.skipped_undated_records, 1);
+    }
+
+    #[test]
+    fn counts_encrypted_conversations_that_have_no_database() {
+        let directory = tempfile::tempdir().expect("temporary directory should be created");
+        let conversations = directory.path().join("antigravity-cli").join("conversations");
+        fs::create_dir_all(&conversations).expect("directory should be created");
+        for name in ["old.pb", "both.pb", "both.db", "both.db-wal"] {
+            fs::write(conversations.join(name), "").expect("file should be written");
+        }
+        let today = Local::now().date_naive();
+        let found = discover_conversations_in(directory.path(), today).expect("scan should work");
+        assert_eq!(found.databases.len(), 1);
+        assert_eq!(found.unsupported, 1);
+        let later = discover_conversations_in(directory.path(), today + Duration::days(1))
+            .expect("scan should work");
+        assert_eq!(later.unsupported, 0);
     }
 }

@@ -60,3 +60,22 @@ test('every cost on the dashboard follows the chosen currency', async ({ page })
     await expect(page.locator('main')).toContainText('¥');
     expect(await page.locator('main').innerText()).not.toMatch(/\$\d/);
 });
+
+test('the dashboard lists every model and says what it could not count', async ({ page }) => {
+    await page.addInitScript({ content: `(${setupSettingsFixture.toString()})({ language: 'zh' });(${(() => {
+        const w = window as any, original = w.__TAURI_INTERNALS__.invoke;
+        const usage = { input_tokens: 10, output_tokens: 0, cached_tokens: 0, total_tokens: 10, request_count: 1 };
+        const models = Array.from({ length: 10 }, (_, index) => ({ ...usage, model: `model-${index + 1}` }));
+        w.__TAURI_INTERNALS__.invoke = async (command: string, args: any) => command === 'get_local_token_usage'
+            ? { today: usage, yesterday: usage, last_3_days: usage, last_7_days: usage, last_30_days: usage,
+                by_model_today: models, by_model_yesterday: models, by_model_3_days: models, by_model_7_days: models, by_model: models,
+                daily: [], hourly: [], skipped_large_records: 1, skipped_undated_records: 2, unreadable_databases: 0, unsupported_conversations: 4, generated_at: 1 }
+            : original(command, args);
+    }).toString()})();` });
+    await page.goto('/');
+    await expect(page.getByTitle('model-10', { exact: true }).first()).toBeAttached();
+    const gaps = page.locator('[data-usage-gaps]');
+    await expect(gaps).toContainText('4 个对话');
+    await expect(gaps).toContainText('3 条生成记录');
+    await expect(gaps).not.toContainText('读取失败');
+});

@@ -30,6 +30,8 @@
     "toast_data_time": ", latest usage record {{time}}",
     "toast_scan_failed": "Couldn't read local token stats: {{message}}",
     "unreadable_databases": "{{count}} local conversation database(s) could not be read. Statistics may be incomplete.",
+    "unsupported_conversations": "Not counted: {{count}} conversation(s) from the last 30 days saved as encrypted .pb files, whose usage cannot be read.",
+    "uncounted_records": "Not counted: {{count}} generation record(s) that have no time or are too large.",
     "total_tokens": "Total tokens ({{range}})",
     "input_tokens": "Input tokens",
     "output_tokens": "Output tokens",

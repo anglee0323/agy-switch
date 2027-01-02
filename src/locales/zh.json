@@ -30,6 +30,8 @@
     "toast_data_time": "，最新用量记录 {{time}}",
     "toast_scan_failed": "读取本地 Token 统计失败：{{message}}",
     "unreadable_databases": "{{count}} 个本地对话数据库读取失败，统计结果可能不完整。",
+    "unsupported_conversations": "近 30 天有 {{count}} 个对话保存为加密的 .pb 文件，其中的用量无法读取，未计入统计。",
+    "uncounted_records": "{{count}} 条生成记录缺少时间或体积过大，未计入统计。",
     "total_tokens": "{{range}}总 Token",
     "input_tokens": "输入 Token",
     "output_tokens": "输出 Token",

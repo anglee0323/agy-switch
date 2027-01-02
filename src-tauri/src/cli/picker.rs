@@ -1234,19 +1234,37 @@ pub fn format_token_stats_human(
         out.push_str(&m_table.render());
     }
 
-    let footer = match lang {
-        Lang::Zh => format!(
-            "\n数据来源: 扫描 {} 个本地 SQLite 数据库 | 累计对话记录: {} 条\n",
-            summary.databases_scanned, summary.generations_scanned
-        ),
-        Lang::En => format!(
-            "\nSource: Scanned {} local SQLite databases | Total records: {}\n",
-            summary.databases_scanned, summary.generations_scanned
-        ),
-    };
-    out.push_str(&footer);
+    out.push_str(&format!("\n{}\n", usage_source(summary, lang)));
 
     out
+}
+
+/// Where the numbers come from, and what they leave out.
+fn usage_source(summary: &crate::modules::native_token_stats::LocalTokenUsageSummary, lang: Lang) -> String {
+    let uncounted = summary.skipped_large_records + summary.skipped_undated_records;
+    let mut lines = vec![match lang {
+        Lang::Zh => format!("数据来源: 扫描 {} 个本地 SQLite 数据库 | 生成记录: {} 条", summary.databases_scanned, summary.generations_scanned),
+        Lang::En => format!("Source: Scanned {} local SQLite databases | Generation records: {}", summary.databases_scanned, summary.generations_scanned),
+    }];
+    if summary.unreadable_databases > 0 {
+        lines.push(match lang {
+            Lang::Zh => format!("{} 个对话数据库读取失败，统计可能不完整", summary.unreadable_databases),
+            Lang::En => format!("Conversation databases that could not be read: {}. Totals may be incomplete", summary.unreadable_databases),
+        });
+    }
+    if summary.unsupported_conversations > 0 {
+        lines.push(match lang {
+            Lang::Zh => format!("近 30 天有 {} 个对话是加密的 .pb 文件，用量无法读取，未计入", summary.unsupported_conversations),
+            Lang::En => format!("Not counted: {} conversation(s) from the last 30 days in encrypted .pb files", summary.unsupported_conversations),
+        });
+    }
+    if uncounted > 0 {
+        lines.push(match lang {
+            Lang::Zh => format!("{uncounted} 条生成记录缺少时间或体积过大，未计入"),
+            Lang::En => format!("Not counted: {uncounted} generation record(s) without a time or too large"),
+        });
+    }
+    lines.join("\n")
 }
 
 pub fn run_interactive_dashboard(root: &Path) -> Result<(), CliError> {
@@ -1965,17 +1983,7 @@ fn show_token_statistics(lang: Lang) {
                 print!("{}", m_table.render());
             }
 
-            let footer = match lang {
-                Lang::Zh => format!(
-                    "\n\x1b[90m数据来源: 扫描 {} 个本地 SQLite 数据库 | 累计对话: {} 条\x1b[0m\n",
-                    summary.databases_scanned, summary.generations_scanned
-                ),
-                Lang::En => format!(
-                    "\n\x1b[90mSource: Scanned {} local SQLite databases | {} conversations\x1b[0m\n",
-                    summary.databases_scanned, summary.generations_scanned
-                ),
-            };
-            print!("{}", footer);
+            println!("\n\x1b[90m{}\x1b[0m", usage_source(&summary, lang));
 
             let prompt = match lang {
                 Lang::Zh => "\x1b[1m操作: (M 查看今日模型明细  |  Esc/0 返回主菜单)\x1b[0m ",
@@ -2019,17 +2027,7 @@ fn show_token_statistics(lang: Lang) {
                 print!("{}", m_table.render());
             }
 
-            let footer = match lang {
-                Lang::Zh => format!(
-                    "\n\x1b[90m数据来源: 扫描 {} 个本地 SQLite 数据库 | 累计对话: {} 条\x1b[0m\n",
-                    summary.databases_scanned, summary.generations_scanned
-                ),
-                Lang::En => format!(
-                    "\n\x1b[90mSource: Scanned {} local SQLite databases | {} conversations\x1b[0m\n",
-                    summary.databases_scanned, summary.generations_scanned
-                ),
-            };
-            print!("{}", footer);
+            println!("\n\x1b[90m{}\x1b[0m", usage_source(&summary, lang));
 
             let prompt = match lang {
                 Lang::Zh => "\x1b[1m操作: (Esc/0 返回用量总览)\x1b[0m ",

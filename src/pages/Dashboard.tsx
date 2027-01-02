@@ -56,7 +56,9 @@ interface LocalTokenUsageSummary {
     databases_scanned: number;
     generations_scanned: number;
     skipped_large_records: number;
+    skipped_undated_records: number;
     unreadable_databases: number;
+    unsupported_conversations: number;
     last_activity?: number;
     generated_at: number;
 }
@@ -653,6 +655,13 @@ function Dashboard() {
         />),
     };
 
+    const uncountedRecords = (usage?.skipped_large_records ?? 0) + (usage?.skipped_undated_records ?? 0);
+    const usageGaps = [
+        usage?.unreadable_databases && t('local_dashboard.unreadable_databases', { count: usage.unreadable_databases }),
+        usage?.unsupported_conversations && t('local_dashboard.unsupported_conversations', { count: usage.unsupported_conversations }),
+        uncountedRecords && t('local_dashboard.uncounted_records', { count: uncountedRecords }),
+    ].filter((gap): gap is string => Boolean(gap));
+
     return (
         <div className="h-full w-full overflow-y-auto">
             <div className="mx-auto flex min-h-full max-w-7xl flex-col gap-2 p-3 lg:h-full lg:min-h-0 lg:p-4">
@@ -707,9 +716,9 @@ function Dashboard() {
                     </div>
                 )}
 
-                {!!usage?.unreadable_databases && (
-                    <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900/30 dark:bg-amber-900/10 dark:text-amber-300">
-                        {t('local_dashboard.unreadable_databases', { count: usage.unreadable_databases })}
+                {usageGaps.length > 0 && (
+                    <div data-usage-gaps className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900/30 dark:bg-amber-900/10 dark:text-amber-300">
+                        {usageGaps.map(gap => <p key={gap}>{gap}</p>)}
                     </div>
                 )}
 
@@ -840,7 +849,7 @@ function Dashboard() {
 
                         {modelViewMode === 'tokens' ? (
                             <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1 lg:min-h-0 lg:flex-1 lg:max-h-none">
-                                {modelsForRange.slice(0, 8).map((model) => {
+                                {modelsForRange.map((model) => {
                                     const width = totals.total_tokens
                                         ? Math.max((model.total_tokens / totals.total_tokens) * 100, 2)
                                         : 0;

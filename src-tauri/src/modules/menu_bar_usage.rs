@@ -53,7 +53,9 @@ pub fn project(summary: &LocalTokenUsageSummary, pricing: Option<&ApiPricingSnap
     MenuBarUsage {
         today: summary.today.clone(), estimated_usd, unpriced_models,
         pricing_stale: pricing.is_none_or(|pricing| pricing.stale),
-        incomplete: summary.unreadable_databases > 0 || summary.skipped_large_records > 0,
+        incomplete: summary.unreadable_databases > 0
+            || summary.skipped_large_records > 0
+            || summary.skipped_undated_records > 0,
         performance: summary.recent_performance.clone(),
     }
 }
