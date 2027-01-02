@@ -145,3 +145,24 @@ settings receive a message to enter the proxy tool's local HTTP or SOCKS address
 Other Linux desktops can use environment variables or the manual setting. TUN is
 not required for fixed-proxy routing. New settings apply to authorization,
 refresh-token import, quota requests, pricing and update downloads.
+
+## Google permissions requested at sign-in
+
+Sign-in uses Antigravity's own OAuth clients, and the resulting credential is the
+one Antigravity reads after a switch. The requested scopes therefore follow what
+the client needs, not only what Switch calls itself.
+
+| Scope | Used for |
+|---|---|
+| `openid`, `userinfo.email`, `userinfo.profile` | Identify the account and show its name |
+| `cloud-platform` | Classic sign-in: resolve the project and read plan and quota from the Cloud Code endpoints |
+| `aicode` | Classic sign-in: Antigravity 2.40+ signs an account out when this is missing |
+| `cclog`, `experimentsandconfigs` | Classic sign-in: part of the Antigravity client's own request; Switch makes no call with them |
+| `flexible-api` | Unified sign-in: the single scope `agy login` requests; quota comes from the AICode endpoint |
+
+`cloud-platform` is a broad Google Cloud permission. What it can reach depends on
+the account's own roles, so an account with access to Cloud projects exposes them
+to any program holding the token. New sign-ins use the Unified client, which does
+not request it. Narrower classic scopes have not been verified against project
+discovery, quota checks and the clients. Declining consent leaves the account
+unadded; nothing is saved.
