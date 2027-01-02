@@ -45,6 +45,7 @@ import {
     ArrowUp,
     ArrowDown,
     CheckCircle2,
+    KeyRound,
 } from 'lucide-react';
 import type { Account } from '../../types/account';
 import { useTranslation } from 'react-i18next';
@@ -53,10 +54,10 @@ import { cn } from '../../utils/cn';
 import { useConfigStore } from '../../stores/useConfigStore';
 import { QuotaItem } from './QuotaItem';
 import { getDisplayQuotaModels } from '../../config/modelConfig';
-import { categorizeModel, getModelProtectionKey } from '../../utils/modelCategory';
 import { getValidationBlockedStatusLabel } from './accountValidationStatus';
 import AccountSelection from './AccountSelection';
 import { getAccountTier } from '../../utils/accountTier';
+import { needsReauth } from '../../utils/accountScope';
 
 // ============================================================================
 // 类型定义
@@ -121,31 +122,6 @@ interface AccountRowContentProps {
 // 辅助函数
 // ============================================================================
 
-
-
-function isModelProtected(protectedModels: string[] | undefined, modelName: string): boolean {
-    if (!protectedModels || protectedModels.length === 0) return false;
-    const lowerName = modelName.toLowerCase();
-
-    if (lowerName === 'gemini-pro') {
-        return protectedModels.some((model) =>
-            categorizeModel(model) === 'gemini-pro' && getModelProtectionKey(model) === 'gemini-3-pro-high',
-        );
-    }
-    if (lowerName === 'gemini-flash') {
-        return protectedModels.some((model) =>
-            categorizeModel(model) === 'gemini-flash' && getModelProtectionKey(model) === 'gemini-3-flash',
-        );
-    }
-    if (lowerName === 'claude-sonnet') {
-        return protectedModels.some((model) =>
-            categorizeModel(model) === 'claude' && getModelProtectionKey(model) === 'claude',
-        );
-    }
-
-    const protectionKey = getModelProtectionKey(lowerName);
-    return protectionKey ? protectedModels.includes(protectionKey) : false;
-}
 
 /**
  * 提取账号的最快配额重置时间（毫秒时间戳）
@@ -407,6 +383,15 @@ function AccountRowContent({
                                 <span>{validationBlockedLabel}</span>
                             </span>
                         )}
+                        {needsReauth(account) && (
+                            <span
+                                title={t('accounts.needs_reauth_tooltip')}
+                                className="px-2 py-0.5 rounded-md bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300 text-[10px] font-bold flex items-center gap-1 shadow-sm border border-red-200/50 cursor-help"
+                            >
+                                <KeyRound className="w-2.5 h-2.5" />
+                                <span>{t('accounts.needs_reauth')}</span>
+                            </span>
+                        )}
                     </div>
 
                 </div>
@@ -513,7 +498,6 @@ function AccountRowContent({
                                         percentage={resolved.percentage}
                                         resetTime={resolved.resetTime}
                                         windowLabel={resolved.window === 'weekly' ? t('accounts.quota_window_weekly_short') : undefined}
-                                        isProtected={Boolean(config?.quota_protection?.enabled && isModelProtected(account.protected_models, model.protectedKey))}
                                         Icon={model.Icon || Bot}
                                         valuationStructured={valStructured}
                                         valuationLine={valDisplay?.line}

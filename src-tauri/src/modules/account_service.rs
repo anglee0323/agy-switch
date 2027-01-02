@@ -36,7 +36,8 @@ impl AccountService {
             false, // 个人账号默认不开启 GCP TOS
             token_res.id_token.clone(),
         )
-        .with_oauth_client_key(token_res.oauth_client_key.clone());
+        .with_oauth_client_key(token_res.oauth_client_key.clone())
+        .with_granted_scope(token_res.scope.clone());
 
         // 5. 持久化
         let mut account =
@@ -46,7 +47,13 @@ impl AccountService {
         if modules::automatic_quota_refresh_enabled() {
             let email_for_log = account.email.clone();
             let access_token = token_res.access_token.clone();
-            match modules::quota::fetch_quota(&access_token, &email_for_log).await {
+            match modules::quota::fetch_quota(
+                &access_token,
+                &email_for_log,
+                account.token.oauth_client_key.as_deref(),
+            )
+            .await
+            {
                 Ok((quota_data, new_project_id)) => {
                     account.quota = Some(quota_data);
                     if let Some(pid) = new_project_id {
@@ -146,7 +153,8 @@ impl AccountService {
             false, // 默认不开启，由后续逻辑或用户手动调整
             token_res.id_token,
         )
-        .with_oauth_client_key(token_res.oauth_client_key.clone());
+        .with_oauth_client_key(token_res.oauth_client_key.clone())
+        .with_granted_scope(token_res.scope.clone());
 
         let account = modules::upsert_account(
             user_info.email.clone(),

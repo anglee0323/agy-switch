@@ -3,8 +3,6 @@
 // capabilities/*.json can grant them explicitly; scripts/test-desktop-security.mjs
 // asserts that this list, the registrations and the granted permissions agree.
 const COMMANDS: &[&str] = &[
-    "get_app_experiments",
-    "set_app_translation",
     "get_auto_switch_config",
     "set_auto_switch_config",
     "get_auto_switch_status",
@@ -26,7 +24,6 @@ const COMMANDS: &[&str] = &[
     "add_account",
     "delete_account",
     "delete_accounts",
-    "export_accounts",
     "reorder_accounts",
     "switch_account",
     "save_account_export",
@@ -42,16 +39,12 @@ const COMMANDS: &[&str] = &[
     "complete_oauth_login",
     "cancel_oauth_login",
     "submit_oauth_code",
-    "list_oauth_clients",
-    "get_active_oauth_client",
-    "set_active_oauth_client",
     "import_from_db",
     "import_local_accounts_report",
     "import_custom_db",
     "sync_account_from_db",
     "open_data_folder",
     "get_data_dir_path",
-    "show_main_window",
     "open_project_page",
     "set_window_theme",
     "update_account_label",

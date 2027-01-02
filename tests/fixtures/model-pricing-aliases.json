@@ -61,5 +61,21 @@
   { "model": "Claude Opus 5.5 Thinking-n", "prices": ["Claude Opus 5.5"], "expected": "Claude Opus 5.5" },
   { "model": "claude-sonnet-5-5-thinking", "prices": ["Claude Sonnet 5.5"], "expected": "Claude Sonnet 5.5" },
   { "model": "claude-opus-5-5-high", "prices": ["Claude Opus 5"], "expected": null },
-  { "model": "claude-opus-5-5-fast", "prices": ["Claude Opus 5.5"], "expected": null }
+  { "model": "claude-opus-5-5-fast", "prices": ["Claude Opus 5.5"], "expected": null },
+  { "model": "Gemini Neon (High)", "prices": ["gemini-4-neon"], "expected": "gemini-4-neon" },
+  { "model": "Gemini Neon (XHigh)", "prices": ["gemini-4-hydrogen", "gemini-4-neon"], "expected": "gemini-4-neon" },
+  { "model": "Gemini Hydrogen (High)", "prices": ["gemini-4-hydrogen"], "expected": "gemini-4-hydrogen" },
+  { "model": "Gemini Hydrogen (Low)", "prices": ["gemini-4-hydrogen"], "expected": "gemini-4-hydrogen" },
+  { "model": "Gemini Carbon (High)", "prices": ["gemini-4-carbon"], "expected": "gemini-4-carbon" },
+  { "model": "Gemini Argon (High)", "prices": ["gemini-4-argon"], "expected": "gemini-4-argon" },
+  { "model": "Gemini Helium (XHigh)", "prices": ["gemini-4-hydrogen", "gemini-helium"], "expected": "gemini-helium" },
+  { "model": "Gemini Helium (High)", "prices": ["gemini-helium"], "expected": "gemini-helium" },
+  { "model": "Gemini Helium (Medium)", "prices": ["gemini-helium"], "expected": "gemini-helium" },
+  { "model": "Gemini Helium (Low)", "prices": ["gemini-helium"], "expected": "gemini-helium" },
+  { "model": "gemini-helium-low", "prices": ["gemini-helium"], "expected": "gemini-helium" },
+  { "model": "gemini-helium-image", "prices": ["gemini-helium"], "expected": null },
+  { "model": "gemini-5-helium", "prices": ["gemini-helium"], "expected": null },
+  { "model": "gemini-neon-image", "prices": ["gemini-4-neon"], "expected": null },
+  { "model": "gemini-flash-high", "prices": ["gemini-3.8-flash"], "expected": null },
+  { "model": "gemini-pro-high", "prices": ["gemini-3.1-pro-preview"], "expected": null }
 ]

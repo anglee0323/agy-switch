@@ -5,7 +5,7 @@ export async function settleKeyboardDrag(page: import('@playwright/test').Page) 
 
 // Installs an in-memory IPC double before importing the app. No native bridge,
 // filesystem, accounts, system preference or external quota request is involved.
-export function setupSettingsFixture(options: { theme?: string; language?: string; failLoad?: boolean; failLowQuotaLoad?: boolean; dashboardCards?: string[]; quotaScope?: string; autoRefresh?: boolean; autoSync?: boolean; quotaNotice?: { previously_enabled: boolean } } = {}) {
+export function setupSettingsFixture(options: { theme?: string; language?: string; failLoad?: boolean; failLowQuotaLoad?: boolean; dashboardCards?: string[]; quotaScope?: string; autoRefresh?: boolean; autoSync?: boolean; quotaNotice?: { previously_enabled: boolean }; grantedScopes?: (string | null)[] } = {}) {
     const w = window as any;
     const callbacks: Record<number, Function> = {}; let callback = 1;
     const listeners: Record<string, number[]> = {};
@@ -16,7 +16,7 @@ export function setupSettingsFixture(options: { theme?: string; language?: strin
         quota_protection: { enabled: false, threshold_percentage: 10, monitored_models: [] }, pinned_quota_models: { models: [] },
         quota_refresh_notice: { migrated: true, pending: Boolean(options.quotaNotice), previously_enabled: Boolean(options.quotaNotice?.previously_enabled) } };
     const accounts = ['primary', 'backup', 'studio', 'personal'].map((name, index) => ({ id: `fixture-${index}`, email: `${name}@example.invalid`, created_at: 1, last_used: 1,
-        token: { access_token: '', refresh_token: '', expires_in: 0, expiry_timestamp: 0, token_type: 'Bearer' },
+        token: { access_token: '', refresh_token: '', expires_in: 0, expiry_timestamp: 0, token_type: 'Bearer', ...(options.grantedScopes?.[index] ? { granted_scope: options.grantedScopes[index] } : {}) },
         quota: { models: [{ name: 'gemini-test', display_name: 'Gemini test model', percentage: 80, reset_time: '2027-01-01T00:00:00Z' }], last_updated: 1800000000 } }));
     let lowQuota = { enabled: false, mode: 'wait', reserve_percentage: 10, candidate_min_percentage: 30, monitored_model: '', candidate_account_ids: [], target: 'app' };
     let status = { phase: 'disabled', reason: null, source_account_id: accounts[0].id, pending_id: null, mode: 'wait', process_state: 'unknown', last_checked: null };
@@ -24,20 +24,14 @@ export function setupSettingsFixture(options: { theme?: string; language?: strin
     let pending: { resolve: Function; reject: Function; config: any } | null = null;
     let pendingDashboard: { resolve: Function; reject: Function; cards: string[]; order: string[] } | null = null;
     let pendingGeneral: { resolve: Function; config: any } | null = null;
-    let experiments = { available: true, version: '2.21.1', translation_enabled: false, translated: 0, state: 'connected' };
-    let pendingExperiment: { resolve: Function; action: () => any } | null = null;
     const calls: { command: string; args: any }[] = [];
     const copy = (value: any) => JSON.parse(JSON.stringify(value));
-    w.__settingsFixture = { calls, holdAutoSave: false, holdDashboardSave: false, holdGeneralSave: false, holdExperimentSave: false, failExperimentSave: false, failLoad: Boolean(options.failLoad), failLowQuotaLoad: Boolean(options.failLowQuotaLoad), lowQuota: () => copy(lowQuota),
-        experiments: () => copy(experiments),
+    w.__settingsFixture = { calls, holdAutoSave: false, holdDashboardSave: false, holdGeneralSave: false, failLoad: Boolean(options.failLoad), failLowQuotaLoad: Boolean(options.failLowQuotaLoad), lowQuota: () => copy(lowQuota),
         general: () => copy(general),
         externalNetworkEdit: (network: typeof general.network) => {
             general.network = copy(network);
             for (const id of listeners['config://updated'] || []) callbacks[id]?.({ event: 'config://updated', id: 0, payload: null });
         },
-        externalExperimentEdit: () => { experiments.translation_enabled = true; experiments.translated = 12; },
-        disconnectApp: () => { experiments.available = false; experiments.state = 'not_running'; experiments.translation_enabled = true; },
-        resolveExperimentSave: () => { if (pendingExperiment) { pendingExperiment.resolve(pendingExperiment.action()); pendingExperiment = null; } },
         resolveGeneralSave: () => { if (pendingGeneral) { general = { ...copy(pendingGeneral.config), desktop: general.desktop, menu_bar: general.menu_bar, dashboard: general.dashboard }; pendingGeneral.resolve(null); pendingGeneral = null; } },
         rejectDashboardSave: () => { pendingDashboard?.reject('synthetic card save rejection'); pendingDashboard = null; },
         resolveDashboardSave: () => { if (pendingDashboard) { general.dashboard = { cards: copy(pendingDashboard.cards), order: copy(pendingDashboard.order) }; pendingDashboard.resolve(copy(general.dashboard)); pendingDashboard = null; } },
@@ -62,16 +56,6 @@ export function setupSettingsFixture(options: { theme?: string; language?: strin
             if (command === 'set_dashboard_cards') {
                 if (w.__settingsFixture.holdDashboardSave) return new Promise((resolve, reject) => { pendingDashboard = { resolve, reject, cards: copy(args.cards), order: copy(args.order) }; });
                 general.dashboard = { cards: copy(args.cards), order: copy(args.order) }; return copy(general.dashboard);
-            }
-            if (command === 'get_app_experiments') return copy(experiments);
-            if (command === 'set_app_translation') {
-                if (w.__settingsFixture.failExperimentSave) throw 'synthetic App write rejection';
-                const action = () => {
-                    experiments.translation_enabled = args.enabled;
-                    return copy(experiments);
-                };
-                if (w.__settingsFixture.holdExperimentSave) return new Promise(resolve => { pendingExperiment = { resolve, action }; });
-                return action();
             }
             if (command === 'get_data_dir_path') return '/synthetic/antigravity-tools';
             if (command === 'get_auto_switch_config') { if (w.__settingsFixture.failLowQuotaLoad) throw 'synthetic low-quota load rejection'; return copy(lowQuota); }

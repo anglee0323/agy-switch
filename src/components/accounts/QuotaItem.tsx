@@ -1,5 +1,5 @@
 
-import { Clock, Lock, TrendingDown, TrendingUp } from 'lucide-react';
+import { Clock, TrendingDown, TrendingUp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '../../utils/cn';
 import { getQuotaColor, formatTimeRemaining } from '../../utils/format';
@@ -11,7 +11,6 @@ interface QuotaItemProps {
     percentage: number | null;
     resetTime?: string;
     windowLabel?: string;
-    isProtected?: boolean;
     className?: string;
     Icon?: React.ComponentType<{ size?: number; className?: string }>;
     valuationStructured?: ValuationStructuredResult | null;
@@ -25,14 +24,13 @@ export function QuotaItem({
     percentage,
     resetTime,
     windowLabel,
-    isProtected,
     className,
     Icon,
     valuationStructured,
     valuationLine,
     valuationTitle,
 }: QuotaItemProps) {
-    const { t, i18n } = useTranslation();
+    const { i18n } = useTranslation();
 
     const getBgColorClass = (p: number) => {
         const color = getQuotaColor(p);
@@ -101,9 +99,6 @@ export function QuotaItem({
                     )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0 pl-1.5 font-bold font-mono">
-                    {isProtected && (
-                        <span title={t('accounts.quota_protected')}><Lock className="w-2.5 h-2.5 text-amber-500" /></span>
-                    )}
                     <span className={cn(getTextColorClass(percentage), "inline-flex items-center gap-1")}>
                         <span className="text-[10px] font-normal opacity-80">{isZh ? '剩余' : 'Left'}</span>
                         <span>{roundedPercent}%</span>

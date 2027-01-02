@@ -12,7 +12,6 @@ const {
   getCanonicalModelKey,
   getCanonicalModelDisplayName,
   getCanonicalModelSublabel,
-  getModelProtectionKey,
   findQuotaModel,
   ensurePinnedImageSelector,
 } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
@@ -77,9 +76,6 @@ test('catalog categories keep Carbon, Argon, and Hydrogen in the Gemini families
   assert.equal(categorizeModel('gemini-pro-orchestrator'), 'gemini-pro');
   assert.equal(categorizeModel('gemini-pro-orchestrator-argon'), 'gemini-pro');
   assert.equal(categorizeModel('claude-opus-5-5'), 'claude');
-  assert.equal(getModelProtectionKey('gemini-4-carbon'), 'gemini-3-pro-high');
-  assert.equal(getModelProtectionKey('gemini-4-argon'), 'gemini-3-pro-high');
-  assert.equal(getModelProtectionKey('gemini-4-hydrogen'), 'gemini-3-flash');
 });
 
 test('quota fallbacks prefer the current Gemini 4 and Claude 5.5 models', () => {

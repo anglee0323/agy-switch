@@ -1,13 +1,32 @@
 use serde::{Deserialize, Serialize};
 
-// Google OAuth configuration
+// Google OAuth configuration for the legacy Antigravity client. Accounts saved
+// with the default client key use this classic credential flow.
 const CLIENT_ID: &str = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com";
 const CLIENT_SECRET: &str = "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";
+const LEGACY_CLIENT_KEY: &str = "antigravity_enterprise";
+
+// Antigravity 2.40+ Unified Google Session client. The authorization request
+// matches the official `agy login --no-browser` URL.
+pub(crate) const UNIFIED_CLIENT_KEY: &str = "antigravity_unified";
+const UNIFIED_CLIENT_ID: &str = "884354919052-36trc1jjb3tguiac32ov6cod268c5blh.apps.googleusercontent.com";
+const UNIFIED_CLIENT_SECRET: &str = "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";
+const UNIFIED_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/auth";
+const UNIFIED_REDIRECT_URI: &str = "https://antigravity.google/oauth-callback";
+const UNIFIED_SCOPE: &str = "https://www.googleapis.com/auth/flexible-api";
+
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo";
+const TOKENINFO_URL: &str = "https://oauth2.googleapis.com/tokeninfo";
 const TOKEN_REFRESH_SKEW_SECONDS: i64 = 900;
 
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OAuthClientKind {
+    Classic,
+    Unified,
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct TokenResponse {
@@ -19,6 +38,10 @@ pub struct TokenResponse {
     pub refresh_token: Option<String>,
     #[serde(default)]
     pub id_token: Option<String>,
+    /// Space-separated scopes granted to this token (Google returns it on both
+    /// code exchange and refresh).
+    #[serde(default)]
+    pub scope: Option<String>,
     #[serde(skip)]
     pub oauth_client_key: Option<String>,
 }
@@ -55,10 +78,9 @@ impl UserInfo {
 #[derive(Debug, Clone)]
 struct OAuthClientConfig {
     key: String,
-    label: String,
     client_id: String,
     client_secret: String,
-    is_builtin: bool,
+    kind: OAuthClientKind,
 }
 
 #[derive(Debug, Clone)]
@@ -67,18 +89,12 @@ struct OAuthClientRegistry {
     active_key: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct OAuthClientDescriptor {
-    pub key: String,
-    pub label: String,
-    pub client_id: String,
-    pub is_active: bool,
-    pub is_builtin: bool,
-}
-
 const OAUTH_CLIENTS_ENV: &str = "ANTIGRAVITY_OAUTH_CLIENTS";
 const ACTIVE_OAUTH_CLIENT_ENV: &str = "ANTIGRAVITY_OAUTH_CLIENT_KEY";
-const DEFAULT_OAUTH_CLIENT_KEY: &str = "antigravity_enterprise";
+/// New sign-ins default to the Unified client so their tokens work with
+/// Antigravity 2.40+ and with legacy clients. Saved accounts keep the client
+/// key they were created with.
+const DEFAULT_OAUTH_CLIENT_KEY: &str = UNIFIED_CLIENT_KEY;
 
 static OAUTH_CLIENT_REGISTRY: std::sync::OnceLock<std::sync::RwLock<OAuthClientRegistry>> =
     std::sync::OnceLock::new();
@@ -88,13 +104,20 @@ fn normalize_client_key(key: &str) -> String {
 }
 
 fn build_registry() -> OAuthClientRegistry {
-    let mut clients: Vec<OAuthClientConfig> = vec![OAuthClientConfig {
-        key: normalize_client_key(DEFAULT_OAUTH_CLIENT_KEY),
-        label: "Antigravity Enterprise".to_string(),
-        client_id: CLIENT_ID.to_string(),
-        client_secret: CLIENT_SECRET.to_string(),
-        is_builtin: true,
-    }];
+    let mut clients: Vec<OAuthClientConfig> = vec![
+        OAuthClientConfig {
+            key: normalize_client_key(LEGACY_CLIENT_KEY),
+            client_id: CLIENT_ID.to_string(),
+            client_secret: CLIENT_SECRET.to_string(),
+            kind: OAuthClientKind::Classic,
+        },
+        OAuthClientConfig {
+            key: normalize_client_key(UNIFIED_CLIENT_KEY),
+            client_id: UNIFIED_CLIENT_ID.to_string(),
+            client_secret: UNIFIED_CLIENT_SECRET.to_string(),
+            kind: OAuthClientKind::Unified,
+        },
+    ];
 
     if let Ok(raw_extra_clients) = std::env::var(OAUTH_CLIENTS_ENV) {
         for entry in raw_extra_clients.split(';') {
@@ -122,18 +145,11 @@ fn build_registry() -> OAuthClientRegistry {
                 continue;
             }
 
-            let label = if parts.len() >= 4 && !parts[3].is_empty() {
-                parts[3].to_string()
-            } else {
-                key.clone()
-            };
-
             let custom_client = OAuthClientConfig {
                 key: key.clone(),
-                label,
                 client_id: parts[1].to_string(),
                 client_secret: parts[2].to_string(),
-                is_builtin: false,
+                kind: OAuthClientKind::Classic,
             };
 
             if let Some(existing_index) = clients.iter().position(|c| c.key == key) {
@@ -296,86 +312,82 @@ fn normalize_refreshed_oauth_client_key(
     resolved
 }
 
-pub fn list_oauth_clients() -> Result<Vec<OAuthClientDescriptor>, String> {
-    let registry_guard = oauth_registry().read().map_err(|e| e.to_string())?;
-    let registry = &*registry_guard;
-
-    Ok(registry
-        .clients
-        .iter()
-        .map(|client| OAuthClientDescriptor {
-            key: client.key.clone(),
-            label: client.label.clone(),
-            client_id: client.client_id.clone(),
-            is_active: client.key == registry.active_key,
-            is_builtin: client.is_builtin,
-        })
-        .collect())
+/// Where the authorization code is delivered for the selected client.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum OAuthCallbackMode {
+    /// Standard loopback listener (`http://localhost:<port>/oauth-callback`).
+    Loopback,
+    /// Fixed external redirect whose callback URL must be pasted manually.
+    External(&'static str),
 }
 
-pub fn get_active_oauth_client_key() -> Result<String, String> {
-    let registry_guard = oauth_registry().read().map_err(|e| e.to_string())?;
-    Ok(registry_guard.active_key.clone())
+pub(crate) fn callback_mode(client_key: Option<&str>) -> Result<OAuthCallbackMode, String> {
+    let client = select_auth_client(client_key)?;
+    Ok(match client.kind {
+        OAuthClientKind::Classic => OAuthCallbackMode::Loopback,
+        OAuthClientKind::Unified => OAuthCallbackMode::External(UNIFIED_REDIRECT_URI),
+    })
 }
 
-pub fn set_active_oauth_client_key(client_key: &str) -> Result<(), String> {
-    let mut registry_guard = oauth_registry().write().map_err(|e| e.to_string())?;
-    let normalized = normalize_client_key(client_key);
-
-    if get_client_by_key(&registry_guard.clients, &normalized).is_none() {
-        let available = registry_guard
-            .clients
-            .iter()
-            .map(|c| c.key.clone())
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(format!(
-            "Unknown OAuth client key '{}'. Available: {}",
-            client_key, available
-        ));
-    }
-
-    registry_guard.active_key = normalized.clone();
-    crate::modules::logger::log_info(&format!("Active OAuth client switched to '{}'", normalized));
-    Ok(())
-}
-
-/// Generate OAuth authorization URL with optional client selection.
-/// Returns (auth_url, resolved_client_key).
-pub fn get_auth_url_with_client(
-    redirect_uri: &str,
+/// Build the authorization URL and return `(url, resolved client key, redirect URI)`.
+pub(crate) fn prepare_auth_url(
+    loopback_redirect_uri: &str,
     state: &str,
     code_challenge: &str,
     client_key: Option<&str>,
-) -> Result<(String, String), String> {
+) -> Result<(String, String, String), String> {
     let client = select_auth_client(client_key)?;
+    let redirect_uri = match client.kind {
+        OAuthClientKind::Classic => loopback_redirect_uri.to_string(),
+        OAuthClientKind::Unified => UNIFIED_REDIRECT_URI.to_string(),
+    };
 
-    let scopes = vec![
-        "openid",
-        "https://www.googleapis.com/auth/cloud-platform",
-        "https://www.googleapis.com/auth/userinfo.email",
-        "https://www.googleapis.com/auth/userinfo.profile",
-        "https://www.googleapis.com/auth/cclog",
-        "https://www.googleapis.com/auth/experimentsandconfigs",
-    ]
-    .join(" ");
+    let url = match client.kind {
+        OAuthClientKind::Classic => {
+            let scopes = [
+                "openid",
+                "https://www.googleapis.com/auth/cloud-platform",
+                "https://www.googleapis.com/auth/userinfo.email",
+                "https://www.googleapis.com/auth/userinfo.profile",
+                "https://www.googleapis.com/auth/cclog",
+                "https://www.googleapis.com/auth/experimentsandconfigs",
+                crate::models::token::AICODE_SCOPE,
+            ]
+            .join(" ");
+            let params = vec![
+                ("client_id", client.client_id.as_str()),
+                ("redirect_uri", redirect_uri.as_str()),
+                ("response_type", "code"),
+                ("scope", &scopes),
+                ("access_type", "offline"),
+                ("prompt", "consent"),
+                ("include_granted_scopes", "true"),
+                ("state", state),
+                ("code_challenge", code_challenge),
+                ("code_challenge_method", "S256"),
+            ];
+            url::Url::parse_with_params(AUTH_URL, &params)
+        }
+        OAuthClientKind::Unified => {
+            // Matches `agy login --no-browser`: PKCE with the fixed
+            // antigravity.google callback and flexible-api scope.
+            let params = vec![
+                ("access_type", "offline"),
+                ("client_id", client.client_id.as_str()),
+                ("code_challenge", code_challenge),
+                ("code_challenge_method", "S256"),
+                ("prompt", "consent"),
+                ("redirect_uri", redirect_uri.as_str()),
+                ("response_type", "code"),
+                ("scope", UNIFIED_SCOPE),
+                ("state", state),
+            ];
+            url::Url::parse_with_params(UNIFIED_AUTH_URL, &params)
+        }
+    }
+    .map_err(|e| format!("Invalid Auth URL: {}", e))?;
 
-    let params = vec![
-        ("client_id", client.client_id.as_str()),
-        ("redirect_uri", redirect_uri),
-        ("response_type", "code"),
-        ("scope", &scopes),
-        ("access_type", "offline"),
-        ("prompt", "consent"),
-        ("include_granted_scopes", "true"),
-        ("state", state),
-        ("code_challenge", code_challenge),
-        ("code_challenge_method", "S256"),
-    ];
-
-    let url = url::Url::parse_with_params(AUTH_URL, &params)
-        .map_err(|e| format!("Invalid Auth URL: {}", e))?;
-    Ok((url.to_string(), client.key))
+    Ok((url.to_string(), client.key, redirect_uri))
 }
 
 async fn exchange_code_once(
@@ -731,7 +743,37 @@ pub async fn ensure_fresh_token(
         current_token.is_gcp_tos,
         response.id_token.or(current_token.id_token.clone()), // Use new id_token or keep old one
     )
-    .with_oauth_client_key(oauth_client_key))
+    .with_oauth_client_key(oauth_client_key)
+    .with_granted_scope(response.scope.or_else(|| current_token.granted_scope.clone())))
+}
+
+#[derive(Debug, Deserialize)]
+struct TokenInfoResponse {
+    #[serde(default)]
+    scope: Option<String>,
+}
+
+/// Ask Google which scopes an access token carries. The token travels in the
+/// POST body, never in the URL.
+pub async fn fetch_token_scope(access_token: &str) -> Result<String, String> {
+    let client = crate::utils::http::get_client()?;
+    let response = client
+        .post(TOKENINFO_URL)
+        .form(&[("access_token", access_token)])
+        .send()
+        .await
+        .map_err(|e| format!("Token info request failed: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("Token info failed (HTTP {})", response.status()));
+    }
+    response
+        .json::<TokenInfoResponse>()
+        .await
+        .map_err(|e| format!("Token info parsing failed: {}", e))?
+        .scope
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| "Token info returned no scope".to_string())
 }
 
 #[cfg(test)]
@@ -742,12 +784,81 @@ mod tests {
     fn test_get_auth_url_contains_state() {
         let redirect_uri = "http://localhost:8080/callback";
         let state = "test-state-123456";
-        let (url, _) = get_auth_url_with_client(redirect_uri, state, "fixture-challenge", None).unwrap();
+        let (url, _, _) = prepare_auth_url(
+            redirect_uri,
+            state,
+            "fixture-challenge",
+            Some("antigravity_enterprise"),
+        )
+        .unwrap();
 
         assert!(url.contains("state=test-state-123456"));
         assert!(url.contains("code_challenge=fixture-challenge"));
         assert!(url.contains("code_challenge_method=S256"));
         assert!(url.contains("redirect_uri=http%3A%2F%2Flocalhost%3A8080%2Fcallback"));
         assert!(url.contains("response_type=code"));
+        assert_eq!(
+            callback_mode(Some("antigravity_enterprise")).unwrap(),
+            OAuthCallbackMode::Loopback
+        );
+    }
+
+    #[test]
+    fn unified_client_uses_the_fixed_redirect_and_flexible_api_scope() {
+        let (url, key, _) = prepare_auth_url(
+            "http://localhost:8080/callback",
+            "fixture-state",
+            "fixture-challenge",
+            None,
+        )
+        .unwrap();
+        assert_eq!(key, UNIFIED_CLIENT_KEY);
+        assert_eq!(
+            callback_mode(None).unwrap(),
+            OAuthCallbackMode::External(UNIFIED_REDIRECT_URI)
+        );
+        assert!(url.starts_with(UNIFIED_AUTH_URL));
+        assert!(url.contains(UNIFIED_CLIENT_ID));
+        assert!(url.contains("redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback"));
+        assert!(url.contains("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fflexible-api"));
+        assert!(url.contains("code_challenge=fixture-challenge"));
+        assert!(url.contains("code_challenge_method=S256"));
+        assert!(!url.contains("include_granted_scopes"));
+    }
+
+    #[test]
+    fn unified_prepare_auth_url_returns_effective_redirect() {
+        let (url, key, redirect) = prepare_auth_url(
+            "http://localhost:8080/callback",
+            "fixture-state",
+            "fixture-challenge",
+            Some(UNIFIED_CLIENT_KEY),
+        )
+        .unwrap();
+        assert_eq!(key, UNIFIED_CLIENT_KEY);
+        assert_eq!(redirect, UNIFIED_REDIRECT_URI);
+        assert!(url.contains("redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback"));
+    }
+
+    #[test]
+    fn test_get_auth_url_requests_aicode_scope() {
+        let (url, _, _) =
+            prepare_auth_url("http://localhost:8080/callback", "s", "c", Some(LEGACY_CLIENT_KEY)).unwrap();
+        let url = url::Url::parse(&url).unwrap();
+        let scope = url
+            .query_pairs()
+            .find(|(k, _)| k == "scope")
+            .map(|(_, v)| v.into_owned())
+            .unwrap();
+        assert!(scope.split_whitespace().any(|s| s == crate::models::token::AICODE_SCOPE));
+    }
+
+    #[test]
+    fn test_token_response_reads_scope() {
+        let res: TokenResponse = serde_json::from_str(
+            r#"{"access_token":"a","expires_in":3599,"token_type":"Bearer","scope":"openid https://www.googleapis.com/auth/aicode"}"#,
+        )
+        .unwrap();
+        assert_eq!(res.scope.as_deref(), Some("openid https://www.googleapis.com/auth/aicode"));
     }
 }
