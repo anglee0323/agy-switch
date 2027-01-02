@@ -164,16 +164,6 @@ pub async fn get_current_account(target_ide: Option<String>) -> Result<Option<Ac
     }
 }
 
-/// 导出账号（包含 refresh_token）
-use crate::models::AccountExportResponse;
-
-#[tauri::command]
-pub async fn export_accounts(account_ids: Vec<String>) -> Result<AccountExportResponse, String> {
-    tokio::task::spawn_blocking(move || modules::account::export_accounts_by_ids(&account_ids))
-        .await
-        .unwrap_or_else(|_| Err("Task panicked".to_string()))
-}
-
 #[tauri::command]
 pub async fn save_account_export(account_ids: Vec<String>, path: String) -> Result<usize, String> {
     tokio::task::spawn_blocking(move || modules::account::save_account_export(&account_ids, std::path::Path::new(&path)))
@@ -404,22 +394,6 @@ pub fn submit_oauth_code(callback_url: String) -> Result<(), String> {
     modules::oauth_server::submit_oauth_callback(&callback_url)
 }
 
-#[tauri::command]
-pub async fn list_oauth_clients(
-) -> Result<Vec<crate::modules::oauth::OAuthClientDescriptor>, String> {
-    crate::modules::oauth::list_oauth_clients()
-}
-
-#[tauri::command]
-pub async fn get_active_oauth_client() -> Result<String, String> {
-    crate::modules::oauth::get_active_oauth_client_key()
-}
-
-#[tauri::command]
-pub async fn set_active_oauth_client(client_key: String) -> Result<(), String> {
-    crate::modules::oauth::set_active_oauth_client_key(&client_key)
-}
-
 // --- 导入命令 ---
 
 #[tauri::command]
@@ -622,12 +596,6 @@ pub async fn open_data_folder() -> Result<(), String> {
 pub async fn get_data_dir_path() -> Result<String, String> {
     let path = modules::account::get_data_dir()?;
     Ok(path.to_string_lossy().to_string())
-}
-
-/// 显示主窗口
-#[tauri::command]
-pub async fn show_main_window(app: tauri::AppHandle) -> Result<(), String> {
-    modules::desktop::show_main(&app)
 }
 
 /// 设置窗口主题（用于同步 Windows 标题栏按钮颜色）

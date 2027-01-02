@@ -7,7 +7,6 @@ use std::path::PathBuf;
 #[derive(Debug, Clone)]
 pub struct AntigravityVersion {
     pub short_version: String,
-    pub bundle_version: String,
 }
 
 /// 从任意字符串中提取第一个语义化版本号 (X.Y.Z)
@@ -92,14 +91,8 @@ fn get_version_macos(exe_path: &PathBuf) -> Result<AntigravityVersion, String> {
         .and_then(|v| v.as_string())
         .ok_or("CFBundleShortVersionString not found")?;
 
-    let bundle_version = dict
-        .get("CFBundleVersion")
-        .and_then(|v| v.as_string())
-        .unwrap_or(short_version);
-
     Ok(AntigravityVersion {
         short_version: short_version.to_string(),
-        bundle_version: bundle_version.to_string(),
     })
 }
 
@@ -134,8 +127,7 @@ fn get_version_windows(exe_path: &PathBuf) -> Result<AntigravityVersion, String>
     }
 
     Ok(AntigravityVersion {
-        short_version: version.clone(),
-        bundle_version: version,
+        short_version: version,
     })
 }
 
@@ -155,7 +147,6 @@ fn get_version_linux(exe_path: &PathBuf) -> Result<AntigravityVersion, String> {
                     if let Some(version) = json.get("version").and_then(|v| v.as_str()) {
                         return Ok(AntigravityVersion {
                             short_version: version.to_string(),
-                            bundle_version: version.to_string(),
                         });
                     }
                 }
@@ -184,7 +175,6 @@ fn get_version_linux(exe_path: &PathBuf) -> Result<AntigravityVersion, String> {
                 });
                 return Ok(AntigravityVersion {
                     short_version: version.clone(),
-                    bundle_version: raw_version,
                 });
             }
         }

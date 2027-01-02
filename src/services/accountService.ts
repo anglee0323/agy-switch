@@ -1,7 +1,6 @@
 import i18n from '../i18n';
 import { Account, QuotaData } from '../types/account';
 import { request as invoke } from '../utils/request';
-import type { DashboardSnapshot } from '../utils/accountDashboard';
 
 // 检查环境 (可选)
 function ensureTauriEnvironment() {
@@ -19,11 +18,6 @@ export async function listAccounts(): Promise<Account[]> {
     }
     // 否则直接返回响应内容（假设为数组）
     return response || [];
-}
-
-/** Read-only account-index snapshot; does not refresh, switch, repair or return tokens. */
-export async function getAccountDashboardSnapshot(): Promise<DashboardSnapshot> {
-    return await invoke<DashboardSnapshot>('get_account_dashboard_snapshot');
 }
 
 export async function getCurrentAccount(targetIde?: string): Promise<Account | null> {
@@ -101,30 +95,6 @@ export async function cancelOAuthLogin(): Promise<void> {
     return await invoke('cancel_oauth_login');
 }
 
-export interface OAuthClientInfo {
-    key: string;
-    label: string;
-    client_id: string;
-    is_active: boolean;
-    is_builtin: boolean;
-}
-
-export async function listOAuthClients(): Promise<OAuthClientInfo[]> {
-    const res = await invoke<{ clients: OAuthClientInfo[] }>('list_oauth_clients');
-    if (res && Array.isArray(res.clients)) return res.clients;
-    return (res as unknown as OAuthClientInfo[]) || [];
-}
-
-export async function getActiveOAuthClient(): Promise<string> {
-    const res = await invoke<{ client_key: string } | string>('get_active_oauth_client');
-    if (typeof res === 'string') return res;
-    return res?.client_key || '';
-}
-
-export async function setActiveOAuthClient(clientKey: string): Promise<void> {
-    return await invoke('set_active_oauth_client', { clientKey });
-}
-
 // 导入
 export async function importFromDb(targetIde?: string): Promise<Account[]> {
     const res = await invoke<any>('import_from_db', { targetIde });
@@ -158,15 +128,6 @@ export interface ExportAccountItem {
     is_gcp_tos?: boolean;
     project_id?: string;
     custom_label?: string;
-}
-
-export interface ExportAccountsResponse {
-    schema_version?: number;
-    accounts: ExportAccountItem[];
-}
-
-export async function exportAccounts(accountIds: string[]): Promise<ExportAccountsResponse> {
-    return await invoke('export_accounts', { accountIds });
 }
 
 // 自定义标签相关

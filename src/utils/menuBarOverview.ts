@@ -1,4 +1,4 @@
-import { dashboardPools, quotaPoolKind, type QuotaPoolKind, type DashboardAccount, type DashboardSnapshot, type DashboardPool } from './accountDashboard';
+import { dashboardPools, quotaPoolKind, type QuotaPoolKind, type DashboardAccount, type DashboardSnapshot } from './accountDashboard';
 import { DEFAULT_MENU_BAR_PREFERENCES, type MenuBarPreferences, type MenuBarQuotaScope } from '../types/config';
 
 export type QuotaWindow = '5h' | 'weekly';
@@ -27,10 +27,6 @@ export interface AccountQuotaView {
   carbonWeekly: FamilyQuota;
   carbonReported: boolean;
 }
-export const familyOf = (name: string): QuotaFamily | null => {
-  const kind = quotaPoolKind('', name);
-  return kind === 'argon' || kind === 'carbon' ? null : kind;
-};
 const unknown = (reason: QuotaReason): FamilyQuota => ({ remaining: null, reason, resets: [], pools: 0 });
 const validReset = (value: string, now: number) => Number.isFinite(Date.parse(value)) && Date.parse(value) > now;
 
@@ -105,8 +101,4 @@ export function aggregateMenuBar(accounts: AccountQuotaView[], scope: MenuBarQuo
 export function quotaDisplay(value: number | null): string {
   if (value === null) return '—';
   return `${Math.round(value)}%`;
-}
-
-export function reportedQuotaDetails(account: DashboardAccount): DashboardPool[] {
-  return dashboardPools(account.quota);
 }

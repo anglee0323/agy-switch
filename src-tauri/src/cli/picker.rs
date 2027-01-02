@@ -361,33 +361,6 @@ pub(crate) fn quota_brief(quota: Option<&QuotaView>, lang: Lang) -> String {
     String::new()
 }
 
-#[allow(dead_code)]
-pub(crate) fn format_countdown_compact(reset_time_str: &str, lang: Lang) -> String {
-    if reset_time_str.is_empty() {
-        return String::new();
-    }
-    if let Ok(reset_dt) = chrono::DateTime::parse_from_rfc3339(reset_time_str) {
-        let now = chrono::Utc::now();
-        let diff = reset_dt.signed_duration_since(now.with_timezone(&reset_dt.timezone()));
-        if diff.num_seconds() <= 0 {
-            match lang {
-                Lang::Zh => "已重置".to_string(),
-                Lang::En => "Ready".to_string(),
-            }
-        } else {
-            let hours = diff.num_hours();
-            let mins = diff.num_minutes() % 60;
-            if hours > 0 {
-                format!("{}h", hours)
-            } else {
-                format!("{}m", mins.max(1))
-            }
-        }
-    } else {
-        String::new()
-    }
-}
-
 pub(crate) fn format_quota_countdown(reset_time_str: &str, lang: Lang) -> String {
     if reset_time_str.is_empty() {
         return String::new();

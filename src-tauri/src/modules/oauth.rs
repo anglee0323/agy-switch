@@ -78,10 +78,8 @@ impl UserInfo {
 #[derive(Debug, Clone)]
 struct OAuthClientConfig {
     key: String,
-    label: String,
     client_id: String,
     client_secret: String,
-    is_builtin: bool,
     kind: OAuthClientKind,
 }
 
@@ -89,15 +87,6 @@ struct OAuthClientConfig {
 struct OAuthClientRegistry {
     clients: Vec<OAuthClientConfig>,
     active_key: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct OAuthClientDescriptor {
-    pub key: String,
-    pub label: String,
-    pub client_id: String,
-    pub is_active: bool,
-    pub is_builtin: bool,
 }
 
 const OAUTH_CLIENTS_ENV: &str = "ANTIGRAVITY_OAUTH_CLIENTS";
@@ -118,18 +107,14 @@ fn build_registry() -> OAuthClientRegistry {
     let mut clients: Vec<OAuthClientConfig> = vec![
         OAuthClientConfig {
             key: normalize_client_key(LEGACY_CLIENT_KEY),
-            label: "Antigravity Enterprise".to_string(),
             client_id: CLIENT_ID.to_string(),
             client_secret: CLIENT_SECRET.to_string(),
-            is_builtin: true,
             kind: OAuthClientKind::Classic,
         },
         OAuthClientConfig {
             key: normalize_client_key(UNIFIED_CLIENT_KEY),
-            label: "Antigravity Unified".to_string(),
             client_id: UNIFIED_CLIENT_ID.to_string(),
             client_secret: UNIFIED_CLIENT_SECRET.to_string(),
-            is_builtin: true,
             kind: OAuthClientKind::Unified,
         },
     ];
@@ -160,18 +145,10 @@ fn build_registry() -> OAuthClientRegistry {
                 continue;
             }
 
-            let label = if parts.len() >= 4 && !parts[3].is_empty() {
-                parts[3].to_string()
-            } else {
-                key.clone()
-            };
-
             let custom_client = OAuthClientConfig {
                 key: key.clone(),
-                label,
                 client_id: parts[1].to_string(),
                 client_secret: parts[2].to_string(),
-                is_builtin: false,
                 kind: OAuthClientKind::Classic,
             };
 
@@ -333,50 +310,6 @@ fn normalize_refreshed_oauth_client_key(
     }
 
     resolved
-}
-
-pub fn list_oauth_clients() -> Result<Vec<OAuthClientDescriptor>, String> {
-    let registry_guard = oauth_registry().read().map_err(|e| e.to_string())?;
-    let registry = &*registry_guard;
-
-    Ok(registry
-        .clients
-        .iter()
-        .map(|client| OAuthClientDescriptor {
-            key: client.key.clone(),
-            label: client.label.clone(),
-            client_id: client.client_id.clone(),
-            is_active: client.key == registry.active_key,
-            is_builtin: client.is_builtin,
-        })
-        .collect())
-}
-
-pub fn get_active_oauth_client_key() -> Result<String, String> {
-    let registry_guard = oauth_registry().read().map_err(|e| e.to_string())?;
-    Ok(registry_guard.active_key.clone())
-}
-
-pub fn set_active_oauth_client_key(client_key: &str) -> Result<(), String> {
-    let mut registry_guard = oauth_registry().write().map_err(|e| e.to_string())?;
-    let normalized = normalize_client_key(client_key);
-
-    if get_client_by_key(&registry_guard.clients, &normalized).is_none() {
-        let available = registry_guard
-            .clients
-            .iter()
-            .map(|c| c.key.clone())
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(format!(
-            "Unknown OAuth client key '{}'. Available: {}",
-            client_key, available
-        ));
-    }
-
-    registry_guard.active_key = normalized.clone();
-    crate::modules::logger::log_info(&format!("Active OAuth client switched to '{}'", normalized));
-    Ok(())
 }
 
 /// Where the authorization code is delivered for the selected client.

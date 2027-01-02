@@ -76,12 +76,6 @@ function AccountCard({
         }));
     }, [quotaWindow, account.quota?.quota_groups, t]);
 
-    const isModelProtected = (key?: string) => {
-        if (!config?.quota_protection?.enabled) return false;
-        if (!key) return false;
-        return account.protected_models?.includes(key);
-    };
-
     return (
         <div className={cn(
             "h-full w-full flex flex-col p-3 rounded-xl border transition-all hover:shadow-md relative overflow-hidden",
@@ -300,7 +294,6 @@ function AccountCard({
                                     percentage={resolved.percentage}
                                     resetTime={resolved.resetTime}
                                     windowLabel={resolved.window === 'weekly' ? t('accounts.quota_window_weekly_short') : undefined}
-                                    isProtected={isModelProtected(model.protectedKey)}
                                     Icon={model.Icon}
                                     valuationStructured={valStructured}
                                     valuationLine={valDisplay?.line}
