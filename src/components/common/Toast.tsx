@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import { CheckCircle, XCircle, Info, AlertTriangle, X } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { cn } from '../../utils/cn';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
@@ -11,52 +13,41 @@ export interface ToastProps {
     onClose: (id: string) => void;
 }
 
+const STYLES = {
+    success: { Icon: CheckCircle, tone: 'text-ok-text' },
+    error: { Icon: XCircle, tone: 'text-bad-text' },
+    warning: { Icon: AlertTriangle, tone: 'text-warn-text' },
+    info: { Icon: Info, tone: 'text-accent' },
+} as const;
+
 const Toast = ({ id, message, type, duration = 3000, onClose }: ToastProps) => {
+    const { t } = useTranslation();
     const [isVisible, setIsVisible] = useState(false);
 
     useEffect(() => {
-        // Exciting entrance
         requestAnimationFrame(() => setIsVisible(true));
 
         if (duration > 0) {
             const timer = setTimeout(() => {
                 setIsVisible(false);
-                setTimeout(() => onClose(id), 300); // Wait for transition
+                setTimeout(() => onClose(id), 200);
             }, duration);
             return () => clearTimeout(timer);
         }
     }, [duration, id, onClose]);
 
-    const getIcon = () => {
-        switch (type) {
-            case 'success': return <CheckCircle className="w-5 h-5 text-green-500" />;
-            case 'error': return <XCircle className="w-5 h-5 text-red-500" />;
-            case 'warning': return <AlertTriangle className="w-5 h-5 text-yellow-500" />;
-            case 'info': default: return <Info className="w-5 h-5 text-blue-500" />;
-        }
-    };
-
-    const getStyles = () => {
-        switch (type) {
-            case 'success': return 'border-green-100 dark:border-green-900/30 bg-white dark:bg-base-100';
-            case 'error': return 'border-red-100 dark:border-red-900/30 bg-white dark:bg-base-100';
-            case 'warning': return 'border-yellow-100 dark:border-yellow-900/30 bg-white dark:bg-base-100';
-            case 'info': default: return 'border-blue-100 dark:border-blue-900/30 bg-white dark:bg-base-100';
-        }
-    };
+    const close = () => { setIsVisible(false); setTimeout(() => onClose(id), 200); };
+    const { Icon, tone } = STYLES[type];
 
     return (
         <div
-            className={`flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border transition-all duration-300 transform ${getStyles()} ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2'}`}
-            style={{ minWidth: '300px' }}
+            role={type === 'error' ? 'alert' : 'status'}
+            className={cn('flex w-[320px] max-w-[calc(100vw-32px)] items-start gap-2.5 rounded-lg bg-surface py-2.5 pl-3.5 pr-2 text-fg shadow-[0_8px_24px_rgb(0_0_0/0.22)] transition duration-200 ease-out dark:bg-track', isVisible ? 'translate-y-0 opacity-100' : '-translate-y-1 opacity-0')}
         >
-            {getIcon()}
-            <p className="flex-1 text-sm font-medium text-gray-700 dark:text-base-content">{message}</p>
-            <button
-                onClick={() => { setIsVisible(false); setTimeout(() => onClose(id), 300); }}
-                className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-            >
-                <X className="w-4 h-4" />
+            <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', tone)} aria-hidden />
+            <p className="min-w-0 flex-1 break-words text-sm">{message}</p>
+            <button type="button" onClick={close} aria-label={t('common.close')} className="shrink-0 rounded p-0.5 text-muted hover:text-fg">
+                <X className="h-4 w-4" aria-hidden />
             </button>
         </div>
     );

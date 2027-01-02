@@ -21,23 +21,23 @@ for (const language of ['zh', 'en']) {
             };
             await page.addInitScript({ content: `(${setupSettingsFixture.toString()})(${JSON.stringify({ language })});(${override.toString()})(${available});` });
             await page.goto('/');
-            const label = language === 'zh' ? '首字延迟' : 'First-text latency';
-            const latency = page.locator('[data-dashboard-card="first_text_latency"]');
-            const speed = page.locator('[data-dashboard-card="body_speed"]');
+            const label = language === 'zh' ? '近期首字延迟' : 'Recent first-text delay';
+            const latency = page.locator('[data-fact="first_text_latency"]');
+            const speed = page.locator('[data-fact="body_speed"]');
             await expect(latency).toContainText(label);
             await expect(latency).toBeVisible();
             if (available) {
                 await expect(latency).toContainText(language === 'zh' ? '4.75 秒' : '4.75 s');
                 await expect(speed).toContainText('147.3 token/s');
                 await expect(latency).not.toContainText(/Gemini|Claude/);
-                await expect(latency).toContainText(language === 'zh' ? '最近 7 次回复的中位数' : 'Median of 7 recent responses');
-                await expect(latency.locator('[data-card-detail]')).toHaveAttribute('title', language === 'zh' ? /2 个模型、2 个本地来源/ : /2 model\(s\), 2 local source\(s\)/);
+                await expect(latency).toHaveAttribute('title', language === 'zh' ? /最近 7 次回复的中位数/ : /Median of 7 recent responses/);
+                await expect(latency).toHaveAttribute('title', language === 'zh' ? /2 个模型、2 个本地来源/ : /2 model\(s\), 2 local source\(s\)/);
                 await page.getByRole('button', { name: language === 'zh' ? '近 30 天' : 'Last 30 days', exact: true }).click();
                 await expect(speed).toContainText('147.3 token/s');
             } else {
                 await expect(latency).toContainText('—');
                 await expect(speed).toContainText('—');
-                await expect(speed).toContainText(language === 'zh' ? '暂无有效样本' : 'No eligible samples');
+                await expect(speed).toHaveAttribute('title', language === 'zh' ? /暂无有效样本/ : /No eligible samples/);
             }
             if (language === 'en') expect(await page.locator('main').innerText()).not.toMatch(/[\u3400-\u9fff]/);
             await page.screenshot({ path: `test-results/auto-switch/performance-wide-${language}-${available}.png` });
@@ -49,7 +49,6 @@ for (const language of ['zh', 'en']) {
                 await page.setViewportSize({ width, height: 520 });
                 for (const card of [latency, speed]) {
                     await card.scrollIntoViewIfNeeded(); await expect(card).toBeVisible();
-                    expect(await card.locator('[data-card-detail]').evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
                     expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
                 }
                 expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

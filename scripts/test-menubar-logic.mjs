@@ -83,7 +83,7 @@ test('unavailable 5h data never borrows weekly and Argon stays explicitly weekly
 test('account weekly labels and knownness preserve a dedicated Argon pool', () => {
   const q={quota_groups:[{display_name:'Gemini 4 Argon',buckets:[{bucket_id:'gemini-argon-wtu-weekly',window:'weekly',remaining_fraction:0,remaining_fraction_known:false,reset_time:''}]}]};
   assert.equal(weeklyQuotaItems(q)[0].title,'Gemini 4 Argon');
-  assert.equal(weeklyQuotaItems(q)[0].shared,false);
+  assert.equal(weeklyQuotaItems(q)[0].kind,'argon');
   assert.equal(weeklyQuotaItems(q)[0].percentage,null);
   q.quota_groups[0].buckets[0].remaining_fraction_known=true;
   assert.equal(weeklyQuotaItems(q)[0].percentage,0);

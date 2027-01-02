@@ -2,123 +2,186 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 禁止过度滚动和橡皮筋效果 */
-html,
-body {
-  overscroll-behavior: none;
-  height: 100%;
-  overflow-y: hidden;
-  overflow-x: hidden;
-  margin: 0;
-  padding: 0;
-  border: none;
+/* Every colour in the app comes from these tokens (tailwind.config.js maps them). */
+:root {
+  color-scheme: light;
+  --bg: 244 244 246;
+  --surface: 255 255 255;
+  --sunk: 236 236 239;
+  --track: 227 228 232;
+  --line: 223 224 229;
+  --fg: 32 33 39;
+  --muted: 95 97 106;
+  --accent: 10 99 209;
+  --accent-soft: 230 239 251;
+  --on-accent: 255 255 255;
+  --ok: 31 154 95;
+  --ok-text: 23 114 69;
+  --ok-soft: 227 244 234;
+  --warn: 214 146 0;
+  --warn-text: 138 92 0;
+  --warn-soft: 251 240 217;
+  --bad: 217 54 43;
+  --bad-text: 185 40 31;
+  --bad-soft: 251 230 228;
 }
 
-html.panel-window,
-html.panel-window body,
-html.panel-window #root {
-  background: transparent !important;
-  background-color: transparent !important;
-  overflow: hidden !important;
+.dark {
+  color-scheme: dark;
+  --bg: 31 32 36;
+  --surface: 41 42 47;
+  --sunk: 24 25 28;
+  --track: 61 62 70;
+  --line: 58 59 66;
+  --fg: 242 242 245;
+  --muted: 176 177 186;
+  --accent: 91 162 255;
+  --accent-soft: 38 55 79;
+  --on-accent: 16 35 59;
+  --ok: 55 189 124;
+  --ok-text: 55 189 124;
+  --ok-soft: 31 58 44;
+  --warn: 233 176 48;
+  --warn-text: 239 194 91;
+  --warn-soft: 61 51 28;
+  --bad: 255 106 94;
+  --bad-text: 255 139 129;
+  --bad-soft: 69 39 37;
 }
 
-html:not(.panel-window) {
-  background-color: #FAFBFC;
+@layer base {
+  html {
+    font-size: 16px;
+  }
+
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  html:not(.panel-window),
+  html:not(.panel-window) body {
+    background-color: rgb(var(--bg));
+  }
+
+  html.panel-window,
+  html.panel-window body,
+  html.panel-window #root {
+    background: transparent !important;
+    overflow: hidden !important;
+  }
+
+  body {
+    color: rgb(var(--fg));
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans SC', 'Noto Sans CJK SC',
+      'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    caret-color: rgb(var(--accent));
+  }
+
+  #root {
+    width: 100%;
+    height: 100%;
+    overflow: hidden auto;
+    overscroll-behavior: none;
+  }
+
+  h1 {
+    font-size: 20px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  ::selection {
+    background: rgb(var(--accent) / 0.25);
+  }
+
+  ::placeholder {
+    color: rgb(var(--muted));
+    opacity: 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 10px;
+    background: rgb(var(--muted) / 0.45) content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--muted) / 0.7);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
-html.dark:not(.panel-window) {
-  background-color: #1d232a;
-}
+@layer components {
+  .btn {
+    @apply inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-surface px-3 text-sm text-fg transition-colors hover:bg-sunk disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-surface;
+  }
 
-/* 全局样式 */
-body:not(.panel-window) {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  background-color: #FAFBFC;
-}
+  .btn-primary {
+    @apply border-accent bg-accent font-semibold text-on-accent hover:bg-accent/90 disabled:hover:bg-accent;
+  }
 
-/* Dark mode override for body strictly */
-.dark body:not(.panel-window) {
-  background-color: #1d232a;
-  /* matches base-300 commonly used */
-}
+  .btn-danger {
+    @apply border-bad bg-bad font-semibold text-on-accent hover:bg-bad/90 disabled:hover:bg-bad;
+  }
 
-#root {
-  width: 100%;
-  height: 100%;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: none;
-}
+  .btn-ghost {
+    @apply border-transparent bg-transparent text-muted hover:text-fg disabled:hover:bg-transparent;
+  }
 
-/* 移除默认的 tap 高亮 */
-* {
-  -webkit-tap-highlight-color: transparent;
-}
+  .btn-icon {
+    @apply w-7 px-0;
+  }
 
-/* 只移除链接的默认下划线，不强制颜色 */
-a {
-  text-decoration: none;
-}
+  .field {
+    @apply h-7 rounded-md border border-line bg-surface px-2.5 text-sm text-fg disabled:cursor-not-allowed disabled:opacity-50;
+  }
 
-/* 滚动条优化 - 彻底隐藏但保留功能 */
-::-webkit-scrollbar {
-  width: 0px;
-  background: transparent;
-}
+  select.field {
+    @apply pr-7;
+  }
 
-::-webkit-scrollbar-track {
-  background-color: transparent;
-}
+  .field[type='number'] {
+    appearance: textfield;
+  }
 
-::-webkit-scrollbar-thumb {
-  background-color: rgba(0, 0, 0, 0.1);
-  border-radius: 99px;
-  border: 3px solid transparent;
-  background-clip: content-box;
-  transition: background-color 0.2s;
-}
+  .field[type='number']::-webkit-inner-spin-button {
+    display: none;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(0, 0, 0, 0.3);
-}
-
-/* View Transitions API 主题切换动画 */
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-::view-transition-old(root) {
-  z-index: 1;
-}
-
-::view-transition-new(root) {
-  z-index: 9999;
-}
-
-.dark::view-transition-old(root) {
-  z-index: 9999;
-}
-
-.dark::view-transition-new(root) {
-  z-index: 1;
-}
-
-/* 暗色模式下 select 下拉菜单样式 */
-.dark select,
-.dark select option,
-.dark select optgroup {
-  background-color: #1e293b;
-  color: #e2e8f0;
-}
-
-.dark select option:checked {
-  background-color: #3b82f6;
-  color: white;
+  .panel {
+    @apply rounded-xl border border-line bg-surface;
+  }
 }

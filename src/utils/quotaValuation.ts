@@ -262,115 +262,37 @@ export function formatValuationDisplay(
     return null;
 }
 
-export interface ValuationStructuredResult {
-    usedText: string;
-    quotaText?: string;
-    badge?: string;
-    lastDeltaText?: string;
-    cycleCompareText?: string;
-    cycleCompareTone?: 'increase' | 'decrease' | 'flat';
-    title: string;
-}
-
 /**
- * 结构化格式化折算数据，供图 1 同款三段式 UI 高清渲染
+ * 账号表格用的一行折算：金额放在行内，来源、总额与最近变化放进提示。
  */
-export function formatValuationStructured(
+export function formatValuationSummary(
     valuation: BucketValuation | undefined,
     currencyMode: CurrencyMode = 'usd',
     displayMode: 'remaining' | 'used_and_total' = 'remaining',
     isZh = true
-): ValuationStructuredResult | null {
-    if (!valuation || valuation.provenance === 'none') {
-        return null;
+): { amount: string; title: string } | null {
+    const display = formatValuationDisplay(valuation, currencyMode, displayMode, isZh);
+    if (!valuation || !display) return null;
+
+    const amountOf = (usd?: number, cny?: number, tokens?: number) =>
+        usd != null ? formatCurrencyCompact(usd, cny ?? 0, currencyMode) : formatCompactTokens(tokens);
+    const used = amountOf(valuation.used_usd, valuation.used_cny, valuation.used_tokens);
+    const amount = valuation.provenance === 'used_only'
+        ? `${isZh ? '已用' : 'Used'} ${used}`
+        : displayMode === 'remaining'
+            ? `≈${valuation.provenance === 'exhausted'
+                ? formatCurrencyCompact(0, 0, currencyMode)
+                : amountOf(valuation.estimated_remaining_usd, valuation.estimated_remaining_cny, valuation.estimated_remaining_tokens)}`
+            : `${used} / ${amountOf(valuation.estimated_total_usd, valuation.estimated_total_cny, valuation.estimated_total_tokens)}`;
+
+    const extra: string[] = [];
+    const delta = valuation.last_delta_fraction;
+    if (delta != null && Math.abs(delta) >= 0.005) {
+        extra.push(`${isZh ? '最近单次变化' : 'Last delta'}: ${delta < 0 ? '↓' : '↑'}${Math.round(Math.abs(delta) * 100)}%`);
     }
-
-    const {
-        provenance,
-        used_usd,
-        used_cny,
-        used_tokens,
-        estimated_total_usd,
-        estimated_total_cny,
-        estimated_total_tokens,
-        estimated_remaining_usd,
-        estimated_remaining_cny,
-        estimated_remaining_tokens,
-        last_delta_fraction,
-        delta_total_pct,
-        warning,
-    } = valuation;
-
-    const usedCost = formatCurrencyCompact(used_usd, used_cny, currencyMode);
-    const usedTok = formatCompactTokens(used_tokens);
-    const usedText = `${usedCost} / ${usedTok}`;
-
-    let quotaText: string | undefined;
-    let badge: string | undefined;
-
-    const isRemaining = displayMode === 'remaining';
-    const targetUsd = isRemaining ? estimated_remaining_usd : estimated_total_usd;
-    const targetCny = isRemaining ? estimated_remaining_cny : estimated_total_cny;
-    const targetTok = formatCompactTokens(isRemaining ? estimated_remaining_tokens : estimated_total_tokens);
-    const labelPrefix = isZh
-        ? (isRemaining ? '剩余' : '总额')
-        : (isRemaining ? 'Left' : 'Cap');
-
-    if (targetUsd != null) {
-        const costStr = formatCurrencyCompact(targetUsd, targetCny ?? 0, currencyMode);
-        quotaText = `${labelPrefix} ${costStr} / ${targetTok}`;
-    } else if (targetTok !== '0') {
-        quotaText = `${labelPrefix} ${targetTok}`;
+    const compare = valuation.delta_total_pct;
+    if (['observed', 'exhausted'].includes(valuation.provenance) && compare != null && Math.abs(compare) <= 100 && Math.round(compare) !== 0) {
+        extra.push(`${isZh ? '比上个周期' : 'Vs previous cycle'}: ${compare > 0 ? '+' : ''}${Math.round(compare)}%`);
     }
-
-    if (provenance === 'calibrated') {
-        badge = isZh ? '校准' : 'Cal';
-    } else if (provenance === 'manual_reference') {
-        badge = isZh ? '自定义' : 'Ref';
-    } else if (provenance === 'estimated_reference') {
-        badge = isZh ? '预估' : 'Est';
-    }
-
-    let lastDeltaText: string | undefined;
-    if (last_delta_fraction != null && Math.abs(last_delta_fraction) >= 0.005) {
-        const pct = Math.round(Math.abs(last_delta_fraction) * 100);
-        lastDeltaText = last_delta_fraction < 0 ? `↓${pct}%` : `↑${pct}%`;
-    }
-
-    let cycleCompareText: string | undefined;
-    let cycleCompareTone: 'increase' | 'decrease' | 'flat' | undefined;
-    if ((provenance === 'observed' || provenance === 'exhausted') && delta_total_pct != null && Math.abs(delta_total_pct) <= 100) {
-        const pct = Math.round(delta_total_pct);
-        if (pct > 0) {
-            cycleCompareText = isZh ? `环比 +${pct}%` : `+${pct}% vs last`;
-            cycleCompareTone = 'increase';
-        } else if (pct < 0) {
-            cycleCompareText = isZh ? `环比 ${pct}%` : `${pct}% vs last`;
-            cycleCompareTone = 'decrease';
-        }
-    }
-
-    const totalTok = formatCompactTokens(estimated_total_tokens ?? 0);
-    const remTok = formatCompactTokens(estimated_remaining_tokens ?? 0);
-    const totalCost = estimated_total_usd != null ? formatCurrencyCompact(estimated_total_usd, estimated_total_cny ?? 0, currencyMode) : undefined;
-    const remCost = estimated_remaining_usd != null ? formatCurrencyCompact(estimated_remaining_usd, estimated_remaining_cny ?? 0, currencyMode) : undefined;
-
-    const title = [
-        totalCost ? `${isZh ? '预估总额' : 'Est. Total'}: ${totalCost} (${totalTok})` : undefined,
-        `${isZh ? '已消耗' : 'Used'}: ${usedCost} (${usedTok})`,
-        remCost ? `${isZh ? '剩余' : 'Remaining'}: ${remCost} (${remTok})` : undefined,
-        lastDeltaText ? `${isZh ? '最近单次变化' : 'Last delta'}: ${lastDeltaText}` : undefined,
-        cycleCompareText ? `${isZh ? '周期环比变化' : 'Cycle delta'}: ${cycleCompareText}` : undefined,
-        warning ? `⚠️ ${warning}` : undefined,
-    ].filter(Boolean).join('\n');
-
-    return {
-        usedText,
-        quotaText,
-        badge,
-        lastDeltaText,
-        cycleCompareText,
-        cycleCompareTone,
-        title,
-    };
+    return { amount, title: [display.title, ...extra].join('\n') };
 }

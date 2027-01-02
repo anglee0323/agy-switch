@@ -4,40 +4,37 @@ import { setupSettingsFixture } from './settings-fixture';
 test('refreshing everything says so, and the dialog covers the navigation', async ({ page }) => {
     await page.addInitScript(setupSettingsFixture, { language: 'zh' });
     await page.goto('/accounts');
-    await page.getByTitle('刷新所有', { exact: true }).click();
-    await expect(page.getByText('确定要刷新所有账号的配额吗？', { exact: false })).toBeVisible();
+    await page.getByRole('button', { name: '全部刷新', exact: true }).click();
+    await expect(page.getByText('确定要刷新所有账号的额度吗？', { exact: false })).toBeVisible();
     const nav = (await page.getByRole('navigation').first().boundingBox())!;
-    const covered = await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.modal')), [nav.x + nav.width / 2, nav.y + nav.height - 4]);
+    const covered = await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('[data-dialog]')), [nav.x + nav.width / 2, nav.y + nav.height - 4]);
     expect(covered).toBe(true);
 });
 
-test('the page-size menu shows the automatic size in use', async ({ page }) => {
+test('paging appears only when there is more than one page to choose', async ({ page }) => {
     await page.addInitScript(setupSettingsFixture, { language: 'zh' });
-    await page.addInitScript(() => localStorage.setItem('accounts_view_mode', 'grid'));
-    await page.setViewportSize({ width: 900, height: 600 });
     await page.goto('/accounts');
-    const cards = page.getByRole('checkbox', { name: /^选择账号/ });
-    await expect(cards.first()).toBeVisible();
-    const size = page.getByRole('combobox').last();
-    await expect.poll(async () => Number(await size.inputValue())).toBeLessThan(10);
-    await expect(cards).toHaveCount(Math.min(4, Number(await size.inputValue())));
+    await expect(page.locator('tbody tr')).toHaveCount(4);
+    await expect(page.getByLabel('每页')).toHaveCount(0);
+    await page.evaluate(() => localStorage.setItem('accounts_page_size', '3'));
+    await page.reload();
+    await expect(page.locator('tbody tr')).toHaveCount(3);
+    await expect(page.getByText('第 1–3 个，共 4 个')).toBeVisible();
+    await page.getByLabel('每页').selectOption('10');
+    await expect(page.locator('tbody tr')).toHaveCount(4);
+    expect(await page.evaluate(() => localStorage.getItem('accounts_page_size'))).toBe('10');
 });
 
-test('the first theme click changes the colour shown while following the system', async ({ page }) => {
+test('the system theme follows the computer while the app is open', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
-    await page.addInitScript({ content: `(${setupSettingsFixture.toString()})({ language: 'zh' });(${(() => {
-        const w = window as any, original = w.__TAURI_INTERNALS__.invoke;
-        let theme = 'system';
-        w.__TAURI_INTERNALS__.invoke = async (command: string, args: any) => {
-            if (command === 'save_config') theme = args.config.theme;
-            const result = await original(command, args);
-            return command === 'load_config' ? { ...result, theme } : result;
-        };
-    }).toString()})();` });
-    await page.goto('/accounts');
+    await page.addInitScript(setupSettingsFixture, { theme: 'system' });
+    await page.goto('/settings');
+    await expect(page.getByRole('button', { name: '跟随系统', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('html')).not.toHaveClass(/dark/);
-    await page.getByTitle('切换到深色模式', { exact: true }).click();
+    await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveClass(/dark/);
+    await page.getByRole('button', { name: '浅色', exact: true }).click();
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
 });
 
 test('every cost on the dashboard follows the chosen currency', async ({ page }) => {
@@ -56,8 +53,7 @@ test('every cost on the dashboard follows the chosen currency', async ({ page })
     }).toString()})();` });
     await page.goto('/');
     await expect(page.getByRole('table').getByRole('row').filter({ hasText: 'gemini-2.5-flash' })).toContainText('¥');
-    await page.getByRole('button', { name: '预估费用' }).click();
-    await expect(page.locator('main')).toContainText('¥');
+    await expect(page.locator('[data-fact="api_cost"]')).toContainText('¥7.00');
     expect(await page.locator('main').innerText()).not.toMatch(/\$\d/);
 });
 

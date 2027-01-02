@@ -13,15 +13,13 @@
       document.documentElement.style.setProperty('background-color', 'transparent', 'important');
       document.documentElement.style.setProperty('background', 'transparent', 'important');
     } else {
-      document.documentElement.style.backgroundColor = shouldBeDark ? '#1a1f2e' : '#FAFBFC';
+      document.documentElement.style.backgroundColor = shouldBeDark ? '#1f2024' : '#f4f4f6';
     }
 
     if (shouldBeDark) {
       document.documentElement.classList.add('dark');
-      document.documentElement.setAttribute('data-theme', 'dark');
     } else {
       document.documentElement.classList.remove('dark');
-      document.documentElement.setAttribute('data-theme', 'light');
     }
   } catch (e) {
     console.error('Failed to apply theme during boot:', e);

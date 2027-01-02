@@ -40,14 +40,14 @@ test.beforeEach(async ({ page }) => {
         localStorage.setItem('i18nextLng', 'zh');
     });
     await page.goto('/settings');
-    await page.getByRole('tab', { name: '智能切换策略', exact: true }).click();
-    await expect(page.getByRole('tabpanel', { name: '智能切换策略', exact: true })).toBeVisible();
+    await page.getByRole('tab', { name: '智能切换', exact: true }).click();
+    await expect(page.getByRole('tabpanel', { name: '智能切换', exact: true })).toBeVisible();
 });
 
 async function enable(page: any, stop = false) {
-    if (!await page.getByLabel('启用智能切换策略').isChecked()) await page.getByText('启用智能切换策略', { exact: true }).click();
+    await page.getByRole('switch', { name: '低额度时自动切换' }).click();
     await expect(page.getByText('已自动保存', { exact: true })).toBeVisible();
-    await page.getByLabel('监测模型', { exact: true }).selectOption('gemini');
+    await page.getByLabel('看哪些额度').selectOption('gemini');
     await page.getByLabel('backup@example.invalid', { exact: true }).check();
     if (stop) await page.getByRole('radio').nth(1).check();
     await expect(page.getByText('已自动保存', { exact: true })).toBeVisible();
@@ -69,8 +69,9 @@ test('switch timing and account selection order are separate labelled choices', 
 });
 
 test('policy groups use natural English without Chinese labels', async ({ page }, testInfo) => {
-    await page.getByRole('button', { name: 'ZH', exact: true }).click();
-    await page.getByRole('button', { name: /EN.*English/ }).click();
+    await page.locator('#settings-tab-general').click();
+    await page.getByRole('button', { name: 'English', exact: true }).click();
+    await page.locator('#settings-tab-autoSwitch').click();
     await expect(page.getByRole('group', { name: 'Switch timing', exact: true })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Account selection order', exact: true })).toBeVisible();
     expect(await page.getByRole('tabpanel').innerText()).not.toMatch(/[\u3400-\u9fff]/);
@@ -78,13 +79,12 @@ test('policy groups use natural English without Chinese labels', async ({ page }
 });
 
 test('default off, explicit configuration, real command contract, cancellation', async ({ page }, testInfo) => {
-    await expect(page.getByLabel('启用智能切换策略')).not.toBeChecked();
-    await expect(page.getByRole('button', { name: '保存设置', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('switch', { name: '低额度时自动切换' })).toHaveAttribute('aria-checked', 'false');
     await enable(page);
     await expect(page.getByText('当前账号剩余 8%').first()).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('waiting.png'), fullPage: true });
     await page.getByRole('button', { name: '取消本次换号', exact: true }).first().click();
-    await expect(page.getByText('已取消本次换号；额度恢复后重新监测，或保存设置重新启用').first()).toBeVisible();
+    await expect(page.getByText('已取消本次换号；额度恢复后重新监测，改动设置也会重新启用').first()).toBeVisible();
     const calls = await page.evaluate(() => (window as any).__fixture.calls);
     expect(calls).toContain('set_auto_switch_config'); expect(calls).toContain('cancel_auto_switch');
     expect(calls).not.toContain('switch_account');

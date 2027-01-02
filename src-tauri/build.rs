@@ -20,7 +20,6 @@ const COMMANDS: &[&str] = &[
     "get_account_dashboard_snapshot",
     "get_menu_bar_snapshot",
     "set_menu_bar_preferences",
-    "set_dashboard_cards",
     "add_account",
     "delete_account",
     "delete_accounts",

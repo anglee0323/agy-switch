@@ -1,6 +1,6 @@
-# Account and quota cards
+# Overview page
 
-The homepage scans local token records every minute while visible and immediately
+The Overview page scans local token records every minute while visible and immediately
 when returning to the window. Its status distinguishes the scan time from the
 latest usage-record time. Refreshing rereads Antigravity's local conversation
 stores; it does not create new usage or fetch a server-side billing feed. The
@@ -10,11 +10,11 @@ producing further Antigravity token records.
 
 Each scan also saves the token counts it found to `token_usage_ledger.db` in the
 data directory, so deleting a conversation no longer removes its usage from the
-charts. The file holds counts, model names, times and conversation file names for
+page. The file holds counts, model names, times and conversation file names for
 90 days, never conversation text. Conversations deleted before the first scan
 cannot be recovered.
 
-Some usage cannot be counted, and the Dashboard says how much when it happens:
+Some usage cannot be counted, and the page says how much when it happens:
 
 - Conversations that Antigravity saved only as encrypted `.pb` files. Some `agy`
   versions use this format.
@@ -22,32 +22,27 @@ Some usage cannot be counted, and the Dashboard says how much when it happens:
 - Records that are too large, or that have no time anywhere in their conversation.
 
 Usage is listed under the model name that Antigravity wrote in the record. This
-can differ from the names on the quota cards. Usage from another computer or from
+can differ from the names used for quotas. Usage from another computer or from
 the web is not in the local records, so quota can fall without a matching entry.
 
-The Dashboard offers ten optional cards: total, input and output tokens, cache
-hit rate, estimated API cost, first-text latency, body output speed, account
-status, aggregate quota and mean request input. Settings uses the same saved selection
-and drag/keyboard ordering for all ten. Checkbox changes leave all option positions
-unchanged. The full ten-option order is saved separately from the visible selection;
-hidden cards can also be reordered and reappear at their saved position. Legacy
-configs initialize full order from their visible card order, followed by hidden
-options. Existing selections remain unchanged;
-new cards can be enabled individually. Desktop windows at least 1024 pixels wide
-show at most five cards per row, so six through ten selected cards use two rows.
-All cards share equal widths and heights
-within the grid, including across rows. The former quota-reset card maps to mean
-request input in its saved position; hidden and empty selections stay hidden.
-Narrow and short windows wrap and scroll.
-The model-detail section retains enough height for its table instead of
-collapsing when the card grid occupies additional rows.
+The page shows the same facts to everyone and has nothing to arrange:
 
-The two account cards read the credential-free `get_account_dashboard_snapshot`
-and saved reserve policy on opening, every 60 seconds, relevant account events
-and manual dashboard refresh. They never refresh remote quotas, authenticate,
-switch accounts or inspect the running client's credentials. The local clock
-updates every 15 seconds to reevaluate freshness. The usage date selector does
-not change these observations.
+1. **Quota.** One meter per window with the average remaining quota, then the
+   current account and the account counts.
+2. **Usage on this computer.** Nine figures for the chosen date range, one bar per
+   hour (today, yesterday) or per day, and a table of every model with its tokens,
+   requests, estimated cost and share of the cost. Point at a bar, or use the left
+   and right arrow keys, to read its values.
+
+Hovering a figure explains how it is calculated. Card selections saved by earlier
+versions are no longer used and disappear from the configuration at the next save.
+
+The quota section reads the credential-free `get_account_dashboard_snapshot`
+and saved reserve policy on opening, every 60 seconds, on relevant account events
+and when Refresh is selected. It never refreshes remote quotas, authenticates,
+switches accounts or inspects the running client's credentials. The local clock
+updates every 15 seconds to reevaluate freshness. The date range does not change
+these observations.
 
 **Account status** counts every indexed account. Available requires fresh,
 unambiguous observations for both 5-hour and weekly windows of all families in
@@ -59,18 +54,18 @@ family, remain unknown unless an explicit restriction or a known low window
 already classifies the account. These are quota readiness counts, not live
 login verification.
 
-**Aggregate quota** reuses the menu's projection, selected family scope,
-visibility preference, freshness interval and equal-weight account/family mean.
-Each window shows used percentage and a progress bar filled to 100 minus mean
-remaining quota. Bar colors follow the menu's remaining-quota thresholds. Missing
-or stale observations are excluded, while known zero quota is included. Coverage
-counts and family scope are in the tooltip; the card contains only the two quota
-windows, without an additional scope footer. The percentages never add up account
-allowances or estimate token capacity. Weekly refers to the server-reported reset window, not
-a calendar-week token total. No eligible observations produce `—` and a neutral
-hatched track, rather than a zero-valued meter.
+**Average remaining quota** reuses the menu's projection, selected family scope,
+visibility preference, freshness interval and equal-weight account/family mean,
+so both places show the same number and the same colors. Missing or stale
+observations are excluded, while known zero quota is included. The tooltip gives
+the family scope and how many accounts have a valid value. The percentages never
+add up account allowances or estimate token capacity. Weekly refers to the
+server-reported reset window, not a calendar-week token total. Argon and Carbon
+get their own meter when an account reports them. No eligible observations
+produce `—` and no meter, rather than a zero value. The time beside the label is
+the earliest reset among the counted accounts.
 
-**Mean request input** divides pooled input and cached input tokens by request
+**Average input per request** divides pooled input and cached input tokens by request
 count in the selected usage date range, including system prompts and all models.
 It rounds to the nearest token and includes cache because those tokens still form
 part of request input. It does not average per-model averages. No requests or
@@ -97,10 +92,10 @@ for thinking levels and output-token accounting.
 Claude thinking and effort names match the same model version's rates, including
 `claude-opus-4-6-thinking` → `Claude Opus 4.6` and `claude-opus-5-5-high` →
 `Claude Opus 5.5`; other variants stay separate.
-The card shows the request count, with pricing provenance and estimate scope in
-its tooltip. Missing prices produce a model count warning; the cost ring then
-labels its amount as a partial estimate. Unknown models are excluded, never
-treated as free. These API-equivalent amounts are not subscription charges.
+The tooltip gives the price source and what the estimate covers. Models without a
+price are counted beside the total and marked Unpriced in the table; they are
+excluded, never treated as free. A bar's cost uses the average rate of the whole
+date range, because the scan does not split hours by model. These API-equivalent amounts are not subscription charges.
 
 Verification uses synthetic accounts and mocked desktop IPC only:
 
@@ -109,5 +104,5 @@ node scripts/test-dashboard-overview.mjs
 node scripts/test-menubar-overview.mjs
 npm run build
 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib config::tests
-npx playwright test tests/ui/dashboard-overview.spec.ts tests/ui/dashboard-cards.spec.ts
+npx playwright test tests/ui/dashboard-overview.spec.ts tests/ui/dashboard-cost.spec.ts
 ```

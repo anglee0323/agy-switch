@@ -39,7 +39,6 @@
     "allow-get-account-dashboard-snapshot",
     "allow-get-menu-bar-snapshot",
     "allow-set-menu-bar-preferences",
-    "allow-set-dashboard-cards",
     "allow-add-account",
     "allow-delete-account",
     "allow-delete-accounts",

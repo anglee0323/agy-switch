@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConfigStore } from '../../stores/useConfigStore';
 import type { AppConfig } from '../../types/config';
+import { SettingRow } from '../ui/SettingRow';
 
 type Network = NonNullable<AppConfig['network']>;
 
@@ -18,7 +19,7 @@ function validAddress(value: string) {
 
 export default function NetworkSettings() {
     const { t } = useTranslation();
-    const { config, saveConfig } = useConfigStore();
+    const { config, patchConfig } = useConfigStore();
     const [mode, setMode] = useState<Network['proxy_mode']>('system');
     const [url, setUrl] = useState('');
     const [saving, setSaving] = useState(false);
@@ -28,7 +29,6 @@ export default function NetworkSettings() {
     const revision = useRef(0);
     const draft = useRef<Network>({ proxy_mode: 'system', proxy_url: '' });
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const queue = useRef<Promise<void>>(Promise.resolve());
     const pending = useRef(0);
     useEffect(() => {
         if (!config) return;
@@ -52,20 +52,12 @@ export default function NetworkSettings() {
             return;
         }
         const edit = revision.current;
-        // Read current general preferences when this ordered write starts.
         // Older responses never replace a newer proxy draft.
         setSaving(true);
         setError('');
         pending.current++;
-        const write = queue.current.then(async () => {
-            const latest = useConfigStore.getState().config;
-            if (!latest) return;
-            if (latest.network?.proxy_mode === next.proxy_mode && latest.network?.proxy_url === next.proxy_url) return;
-            await saveConfig({ ...latest, network: next }, true);
-        });
-        queue.current = write.catch(() => {});
         try {
-            await write;
+            await patchConfig(({ network }) => network?.proxy_mode === next.proxy_mode && network.proxy_url === next.proxy_url ? null : { network: next });
         } catch { if (live.current && edit === revision.current) setError(t('network.save_failed')); }
         finally { pending.current--; if (live.current && edit === revision.current) setSaving(false); }
     };
@@ -81,17 +73,31 @@ export default function NetworkSettings() {
         if (delayed) timer.current = setTimeout(() => void save(), 500);
         else void save();
     };
-    return <section className="rounded-2xl border border-gray-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 space-y-3">
-        <h3 className="text-base font-semibold">{t('network.title')}</h3>
-        <p className="text-xs text-gray-500 leading-relaxed">{t('network.description')}</p>
-        <div className="flex flex-wrap items-center gap-3">
-            <select aria-label={t('network.mode')} className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" value={mode} disabled={!config} onChange={event => edit({ ...draft.current, proxy_mode: event.target.value as typeof mode })}>
-                <option value="system">{t('network.system')}</option><option value="manual">{t('network.manual')}</option><option value="direct">{t('network.direct')}</option>
+    return (
+        <SettingRow
+            title={t('network.title')}
+            description={t(mode === 'manual' ? 'network.manual_hint' : 'network.description')}
+            below={<>
+                {mode === 'manual' && (
+                    <input
+                        aria-label={t('network.address')}
+                        aria-invalid={Boolean(error)}
+                        value={url}
+                        disabled={!config}
+                        placeholder="http://127.0.0.1:7890"
+                        className="field mt-2 w-full aria-[invalid=true]:border-bad"
+                        onChange={event => edit({ ...draft.current, proxy_url: event.target.value }, true)}
+                        onBlur={() => void save()}
+                        onKeyDown={event => { if (event.key === 'Enter') void save(); }}
+                    />
+                )}
+                {error && <p role="alert" className="mt-2 text-xs text-bad-text">{error}</p>}
+            </>}
+        >
+            {saving && <span role="status" className="text-xs text-muted">{t('network.applying')}</span>}
+            <select aria-label={t('network.mode')} className="field" value={mode} disabled={!config} onChange={event => edit({ ...draft.current, proxy_mode: event.target.value as typeof mode })}>
+                {(['system', 'manual', 'direct'] as const).map(option => <option key={option} value={option}>{t(`network.${option}`)}</option>)}
             </select>
-            {mode === 'manual' && <input aria-label={t('network.address')} aria-invalid={Boolean(error)} value={url} onChange={event => edit({ ...draft.current, proxy_url: event.target.value }, true)} onBlur={() => void save()} onKeyDown={event => { if (event.key === 'Enter') void save(); }} disabled={!config} placeholder="http://127.0.0.1:7890" className="flex-1 min-w-[220px] rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-800" />}
-            {saving && <span role="status" className="text-xs text-gray-500">{t('network.applying')}</span>}
-        </div>
-        {mode === 'manual' && <p className="text-xs text-gray-500">{t('network.manual_hint')}</p>}
-        {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
-    </section>;
+        </SettingRow>
+    );
 }

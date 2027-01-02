@@ -103,39 +103,3 @@ export function dashboardPools(quota: DashboardQuota | null): DashboardPool[] {
   });
   return pools.filter(pool => pool.windows.length || pool.models.length);
 }
-export function dashboardAccountState(account: DashboardAccount, now = Date.now(), staleMinutes = 15) {
-  const authentication = account.read_status === "failed" ? "unknown"
-    : account.disabled ? "disabled"
-    : account.validation_blocked && (!account.validation_blocked_until || account.validation_blocked_until * 1000 > now)
-      ? "verification_required" : "not_verified";
-  const quota = account.quota;
-  const timestamp = quota?.last_updated;
-  const freshness = timestamp == null || timestamp === 0 ? "missing"
-    : !Number.isFinite(timestamp) || timestamp < 0 || timestamp * 1000 > now + 300_000 ? "invalid"
-    : now - timestamp * 1000 > Math.max(60_000, (Number.isFinite(staleMinutes) && staleMinutes > 0 ? staleMinutes : 15) * 60_000) ? "stale" : "fresh";
-  const pools = dashboardPools(quota);
-  const values = pools.flatMap(p => p.windows);
-  // The existing grouped-summary contract is weekly + 5h. Other window labels
-  // are preserved but their coverage cannot be established from this response.
-  const incompleteGroups = Boolean(quota?.groups?.some(g => {
-    const windows = new Set(g.buckets.map(b => b.window.trim().toLowerCase()));
-    const weeklyOnly = g.buckets.length > 0 && g.buckets.every(b => ['argon', 'carbon'].includes(quotaPoolKind(b.bucket_id, g.display_name) ?? ''));
-    return (!weeklyOnly && !windows.has("5h")) || !windows.has("weekly")
-      || [...windows].some(window => window !== "5h" && window !== "weekly");
-  }));
-  const unresolvedMapping = Boolean(quota?.groups?.length && pools.some(p => p.source === "model"));
-  const quotaState = quota?.is_forbidden ? "forbidden"
-    : !values.length ? "unknown"
-    : values.some(v => v.remaining === null) || incompleteGroups || unresolvedMapping ? "partial"
-    : values.some(v => v.remaining === 0) ? "exhausted" : "reported";
-  const resetExpired = values.some(v => {
-    const reset = Date.parse(v.resetTime);
-    return Number.isFinite(reset) && reset <= now;
-  });
-  return { authentication, quota: quotaState, freshness, resetExpired, provenance: quota?.provenance || "none", pools };
-}
-/** Trusted totals describe file reads, never total token usage or summed percentages. */
-export function dashboardCounts(snapshot: DashboardSnapshot) {
-  return { indexed: snapshot.indexed_total, loaded: snapshot.loaded_count, failed: snapshot.failed_count,
-    currentAccountId: snapshot.current_account_id, currentIdentitySource: snapshot.current_identity_source };
-}

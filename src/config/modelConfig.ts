@@ -1,391 +1,5 @@
-import { Bot, BrainCircuit, Sparkles } from 'lucide-react';
 import type { ModelQuota } from '../types/account';
-import {
-    getCanonicalModelKey,
-    getCanonicalModelDisplayName,
-} from '../utils/modelCategory';
-
-const Gemini = { Color: Sparkles };
-const Claude = { Color: BrainCircuit };
-const OpenAI = { Avatar: Bot };
-
-/**
- * 模型配置接口
- */
-export interface ModelConfig {
-    /** 模型完整显示名称 (作为回退或默认展示) */
-    label: string;
-    /** 模型简短标签 (用于列表/卡片) */
-    shortLabel: string;
-    /** 模型图标组件 */
-    Icon: React.ComponentType<any>;
-    /** 所属系列/分组 */
-    group: string;
-    /** 选填标签 (用于筛选) */
-    tags?: string[];
-}
-
-/**
- * 模型配置映射
- * 键为模型 ID，值为模型配置
- */
-export const MODEL_CONFIG: Record<string, ModelConfig> = {
-    // Gemini 4 系列
-    'gemini-4-carbon': {
-        label: 'Gemini 4 Carbon',
-        shortLabel: 'G4 Carbon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['carbon'],
-    },
-    'gemini-4-carbon-high': {
-        label: 'Gemini 4 Carbon (High)',
-        shortLabel: 'G4 Carbon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['carbon', 'high'],
-    },
-    'gemini-4-carbon-medium': {
-        label: 'Gemini 4 Carbon (Medium)',
-        shortLabel: 'G4 Carbon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['carbon', 'medium'],
-    },
-    'gemini-4-carbon-low': {
-        label: 'Gemini 4 Carbon (Low)',
-        shortLabel: 'G4 Carbon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['carbon', 'low'],
-    },
-    'gemini-4-argon': {
-        label: 'Gemini 4 Argon',
-        shortLabel: 'G4 Argon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['argon'],
-    },
-    'gemini-4-argon-high': {
-        label: 'Gemini 4 Argon (High)',
-        shortLabel: 'G4 Argon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['argon', 'high'],
-    },
-    'gemini-4-argon-medium': {
-        label: 'Gemini 4 Argon (Medium)',
-        shortLabel: 'G4 Argon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['argon', 'medium'],
-    },
-    'gemini-4-argon-low': {
-        label: 'Gemini 4 Argon (Low)',
-        shortLabel: 'G4 Argon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['argon', 'low'],
-    },
-    'gemini-4-neon': {
-        label: 'Gemini 4 Neon',
-        shortLabel: 'G4 Neon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['neon'],
-    },
-    'gemini-4-neon-xhigh': {
-        label: 'Gemini 4 Neon (XHigh)',
-        shortLabel: 'G4 Neon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['neon', 'xhigh'],
-    },
-    'gemini-4-neon-high': {
-        label: 'Gemini 4 Neon (High)',
-        shortLabel: 'G4 Neon',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['neon', 'high'],
-    },
-    'gemini-4-hydrogen': {
-        label: 'Gemini 4 Hydrogen',
-        shortLabel: 'G4 Hydrogen',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['hydrogen'],
-    },
-    'gemini-4-hydrogen-xhigh': {
-        label: 'Gemini 4 Hydrogen (Extra)',
-        shortLabel: 'G4 Hydrogen',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['hydrogen', 'xhigh'],
-    },
-    'gemini-4-hydrogen-high': {
-        label: 'Gemini 4 Hydrogen (High)',
-        shortLabel: 'G4 Hydrogen',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['hydrogen', 'high'],
-    },
-    'gemini-4-hydrogen-medium': {
-        label: 'Gemini 4 Hydrogen (Medium)',
-        shortLabel: 'G4 Hydrogen',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['hydrogen', 'medium'],
-    },
-    'gemini-4-hydrogen-low': {
-        label: 'Gemini 4 Hydrogen (Low)',
-        shortLabel: 'G4 Hydrogen',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['hydrogen', 'low'],
-    },
-    'gemini-pro-orchestrator': {
-        label: 'Orchestrator (Carbon)',
-        shortLabel: 'Orchestrator',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['orchestrator', 'carbon'],
-    },
-    'gemini-pro-orchestrator-argon': {
-        label: 'Orchestrator (Argon)',
-        shortLabel: 'Orchestrator',
-        Icon: Gemini.Color,
-        group: 'Gemini 4',
-        tags: ['orchestrator', 'argon'],
-    },
-
-    // Gemini 3.x 系列
-    // [Migrate] Gemini 3 Pro High/Low -> Gemini 3.1 Pro High/Low
-    'gemini-3.1-pro-high': {
-        label: 'Gemini 3.1 Pro High',
-        shortLabel: 'G3.1 Pro',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['pro', 'high'],
-    },
-    // Backward-compatible alias
-    'gemini-3-pro-high': {
-        label: 'Gemini 3.1 Pro High',
-        shortLabel: 'G3.1 Pro',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['pro', 'high'],
-    },
-    'gemini-3-flash': {
-        label: 'Gemini 3 Flash',
-        shortLabel: 'G3 Flash',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash'],
-    },
-    'gemini-3.1-flash-image': {
-        label: 'Gemini 3.1 Flash Image',
-        shortLabel: 'G3.1 Image',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['image', 'flash'],
-    },
-    'gemini-3-pro-image': {
-        label: 'Gemini 3 Image',
-        shortLabel: 'G3 Image',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['image'],
-    },
-    'gemini-3.5-flash': {
-        label: 'Gemini 3.5 Flash',
-        shortLabel: 'G3.5 Flash',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash'],
-    },
-    'gemini-3.8-flash-high': {
-        label: 'Gemini 3.8 Flash (High)',
-        shortLabel: 'G3.8 Flash',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash', 'high'],
-    },
-    'gemini-3.8-flash-medium': {
-        label: 'Gemini 3.8 Flash (Medium)',
-        shortLabel: 'G3.8 Flash',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash', 'medium'],
-    },
-    'gemini-3.8-flash-low': {
-        label: 'Gemini 3.8 Flash (Low)',
-        shortLabel: 'G3.8 Flash',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash', 'low'],
-    },
-    'gemini-3.7-flash-high': {
-        label: 'Gemini 3.7 Flash (High)',
-        shortLabel: 'G3.7 Flash',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash', 'high'],
-    },
-    'gemini-3.6-flash-high': {
-        label: 'Gemini 3.6 Flash (High)',
-        shortLabel: 'G3.6 Flash',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash', 'high'],
-    },
-    'gemini-3.7-flash': {
-        label: 'Gemini 3.7 Flash',
-        shortLabel: 'G3.7 Flash',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash'],
-    },
-    'gemini-3.7-flash-tiered': {
-        label: 'Gemini 3.7 Flash Tiered',
-        shortLabel: 'G3.7 Tiered',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash', 'tiered'],
-    },
-    'gemini-3.1-flash-lite': {
-        label: 'Gemini 3.1 Flash Lite',
-        shortLabel: 'G3.1 Lite',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash', 'lite'],
-    },
-    'gemini-3.5-flash-lite': {
-        label: 'Gemini 3.5 Flash Lite',
-        shortLabel: 'G3.5 Lite',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash', 'lite'],
-    },
-    'gemini-3.1-pro': {
-        label: 'Gemini 3.1 Pro',
-        shortLabel: 'G3.1 Pro',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['pro'],
-    },
-    'gemini-3-flash-agent': {
-        label: 'Gemini 3.5 Flash (High)',
-        shortLabel: 'G3.5 Flash',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['flash', 'high'],
-    },
-    'gemini-pro-agent': {
-        label: 'Gemini 3.1 Pro (High)',
-        shortLabel: 'G3.1 Pro',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['pro', 'high'],
-    },
-    'gemini-3.1-pro-low': {
-        label: 'Gemini 3.1 Pro Low',
-        shortLabel: 'G3.1 Low',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['pro', 'low'],
-    },
-    // Backward-compatible alias
-    'gemini-3-pro-low': {
-        label: 'Gemini 3.1 Pro Low',
-        shortLabel: 'G3.1 Low',
-        Icon: Gemini.Color,
-        group: 'Gemini 3',
-        tags: ['pro', 'low'],
-    },
-
-    // Gemini 2.5 系列
-    'gemini-2.5-flash': {
-        label: 'Gemini 2.5 Flash',
-        shortLabel: 'G2.5 Flash',
-        Icon: Gemini.Color,
-        group: 'Gemini 2.5',
-        tags: ['flash'],
-    },
-    'gemini-2.5-flash-lite': {
-        label: 'Gemini 2.5 Flash Lite',
-        shortLabel: 'G2.5 Lite',
-        Icon: Gemini.Color,
-        group: 'Gemini 2.5',
-        tags: ['flash', 'lite'],
-    },
-    'gemini-2.5-flash-thinking': {
-        label: 'Gemini 2.5 Flash Think',
-        shortLabel: 'G2.5 Think',
-        Icon: Gemini.Color,
-        group: 'Gemini 2.5',
-        tags: ['flash', 'thinking'],
-    },
-    'gemini-2.5-pro': {
-        label: 'Gemini 2.5 Pro',
-        shortLabel: 'G2.5 Pro',
-        Icon: Gemini.Color,
-        group: 'Gemini 2.5',
-        tags: ['pro'],
-    },
-
-    // Claude 系列
-    'claude-sonnet-5-5': {
-        label: 'Claude Sonnet 5.5 (Thinking)',
-        shortLabel: 'Claude 5.5',
-        Icon: Claude.Color,
-        group: 'Claude',
-        tags: ['sonnet', 'thinking'],
-    },
-    'claude-opus-5-5': {
-        label: 'Claude Opus 5.5 (Thinking)',
-        shortLabel: 'Claude Opus 5.5',
-        Icon: Claude.Color,
-        group: 'Claude',
-        tags: ['opus', 'thinking'],
-    },
-    'claude-sonnet-4-6': {
-        label: 'Claude 4.6',
-        shortLabel: 'Claude 4.6',
-        Icon: Claude.Color,
-        group: 'Claude',
-        tags: ['sonnet'],
-    },
-    'claude-sonnet-4-6-thinking': {
-        label: 'Claude 4.6 TK',
-        shortLabel: 'Claude 4.6 TK',
-        Icon: Claude.Color,
-        group: 'Claude',
-        tags: ['sonnet', 'thinking'],
-    },
-    'claude-opus-4-6': {
-        label: 'Claude Opus 4.6',
-        shortLabel: 'Claude Opus 4.6',
-        Icon: Claude.Color,
-        group: 'Claude',
-        tags: ['opus'],
-    },
-    'claude-opus-4-6-thinking': {
-        label: 'Claude Opus 4.6 TK',
-        shortLabel: 'Claude Opus 4.6 TK',
-        Icon: Claude.Color,
-        group: 'Claude',
-        tags: ['opus', 'thinking'],
-    },
-
-    // OpenAI / Outros modelos
-    'gpt-oss-120b-medium': {
-        label: 'GPT-OSS 120B (Medium)',
-        shortLabel: 'GPT-OSS',
-        Icon: OpenAI.Avatar,
-        group: 'Other',
-        tags: ['openai'],
-    },
-};
+import { getCanonicalModelKey } from '../utils/modelCategory';
 
 /**
  * 获取模型的排序权重（动态识别版本号，确保未来新模型自动优先排序）
@@ -444,125 +58,50 @@ export function getModelSortWeight(modelId: string): number {
     return weight;
 }
 
-// ── 模型分类（实现在 src/utils/modelCategory.ts，此处只 re-export）───
-
-export {
-    categorizeModel,
-    getModelDisplayName,
-    getCanonicalModelKey,
-    getCanonicalModelDisplayName,
-    getCanonicalModelSublabel,
-    getCanonicalModelTag,
-    findQuotaModel,
-    findImageQuotaModel,
-    ensurePinnedImageSelector,
-    DEFAULT_IMAGE_PIN_SELECTOR,
-    resolveQuotaModels,
-    type ModelCategory,
-    type QuotaModelSelection,
-} from '../utils/modelCategory';
-
 export const DEFAULT_PINNED_MODELS: string[] = [
     'gemini-3.1-pro',
     'gemini-3.8-flash',
     'claude-sonnet-5-5',
 ];
 
-export interface DisplayQuotaModelItem {
-    id: string;
-    label: string;
-    Icon: any;
-    data?: ModelQuota;
-}
+/** 模型换代时服务端可能只返回其中一个，没有单独勾选另一个时用它代替。 */
+const REPLACEMENTS = Object.fromEntries([
+    ['gemini-4-hydrogen', 'gemini-3.8-flash'],
+    ['claude-sonnet-5-5', 'claude-sonnet-4-6'],
+    ['claude-opus-5-5', 'claude-opus-4-6-thinking'],
+    ['gemini-3.1-pro', 'gemini-2.5-pro'],
+].flatMap(([a, b]) => [[a, b], [b, a]]));
+/** Orchestrator 使用对应规划模型的额度。 */
+const PLANNERS: Record<string, string> = {
+    'gemini-pro-orchestrator': 'gemini-4-carbon',
+    'gemini-pro-orchestrator-argon': 'gemini-4-argon',
+};
+const isKnown = (model: ModelQuota) => model.percentage_known !== false;
+const isHigh = (model: ModelQuota) => model.name.toLowerCase().includes('high');
 
 /**
- * 获取卡片与表格统一展示的模型列表
- * 智能折叠同模型的不同档位（如 High/Medium/Low），同系列合并展示，确保前台越简洁越好且不遗漏
+ * 账号页按用户勾选的模型取额度：同一模型的各档位共用额度，只取一项；
+ * 没有返回额度的模型保留为未知，不当成零。
  */
 export function getDisplayQuotaModels(
     accountModels: ModelQuota[] | undefined,
     pinnedConfigIds: string[] | undefined
-): DisplayQuotaModelItem[] {
-    const rawPinned = (pinnedConfigIds && pinnedConfigIds.length > 0)
-        ? pinnedConfigIds
-        : DEFAULT_PINNED_MODELS;
-
-    // 1. 归一化并去重用户勾选的主模型 Key 列表
-    const pinnedKeys: string[] = [];
-    for (const selectorId of rawPinned) {
-        const canon = getCanonicalModelKey(selectorId);
-        if (canon && !pinnedKeys.includes(canon)) {
-            pinnedKeys.push(canon);
-        }
+): ModelQuota[] {
+    const pinned = [...new Set((pinnedConfigIds?.length ? pinnedConfigIds : DEFAULT_PINNED_MODELS).map(getCanonicalModelKey))].filter(Boolean);
+    const reported = new Map<string, ModelQuota>();
+    for (const model of accountModels ?? []) {
+        if (!model.name || model.name.toLowerCase().endsWith('-disabled')) continue;
+        const key = getCanonicalModelKey(model.name);
+        const existing = reported.get(key);
+        // 有数值的档位优先，其次取 High。
+        if (!existing || (isKnown(model) !== isKnown(existing) ? isKnown(model) : isHigh(model) && !isHigh(existing))) reported.set(key, model);
     }
-
-    // 2. 将账号的实际模型按主模型 Key 汇聚（若存在多个档位，择优选取 High 或有效项）
-    const accountCanonMap = new Map<string, ModelQuota>();
-    for (const m of (accountModels || [])) {
-        if (!m.name || m.name.toLowerCase().endsWith('-disabled')) continue;
-        const canon = getCanonicalModelKey(m.name);
-        const existing = accountCanonMap.get(canon);
-        if (!existing) {
-            accountCanonMap.set(canon, m);
-        } else {
-            const mLower = m.name.toLowerCase();
-            const exLower = existing.name.toLowerCase();
-            const mKnown = m.percentage_known !== false && !mLower.endsWith('-disabled');
-            const exKnown = existing.percentage_known !== false && !exLower.endsWith('-disabled');
-            if ((mKnown && !exKnown) || (mKnown === exKnown && mLower.includes('high') && !exLower.includes('high'))) {
-                accountCanonMap.set(canon, m);
-            }
-        }
-    }
-
-    const results: DisplayQuotaModelItem[] = [];
-
-    for (const canonKey of pinnedKeys) {
-        let rawModel = accountCanonMap.get(canonKey);
-        if (!rawModel && canonKey === 'gemini-pro-orchestrator-argon') {
-            const argonModel = accountCanonMap.get('gemini-4-argon');
-            if (argonModel) {
-                rawModel = { ...argonModel, name: canonKey, display_name: undefined };
-            }
-        } else if (!rawModel && canonKey === 'gemini-pro-orchestrator') {
-            const carbonModel = accountCanonMap.get('gemini-4-carbon');
-            if (carbonModel) {
-                rawModel = { ...carbonModel, name: canonKey, display_name: undefined };
-            }
-        } else if (!rawModel && canonKey === 'gemini-4-hydrogen' && !pinnedKeys.includes('gemini-3.8-flash')) {
-            rawModel = accountCanonMap.get('gemini-3.8-flash');
-        } else if (!rawModel && canonKey === 'gemini-3.8-flash' && !pinnedKeys.includes('gemini-4-hydrogen')) {
-            rawModel = accountCanonMap.get('gemini-4-hydrogen');
-        } else if (!rawModel && canonKey === 'claude-sonnet-5-5' && !pinnedKeys.includes('claude-sonnet-4-6')) {
-            rawModel = accountCanonMap.get('claude-sonnet-4-6');
-        } else if (!rawModel && canonKey === 'claude-sonnet-4-6' && !pinnedKeys.includes('claude-sonnet-5-5')) {
-            rawModel = accountCanonMap.get('claude-sonnet-5-5');
-        } else if (!rawModel && canonKey === 'claude-opus-5-5' && !pinnedKeys.includes('claude-opus-4-6-thinking')) {
-            rawModel = accountCanonMap.get('claude-opus-4-6-thinking');
-        } else if (!rawModel && canonKey === 'claude-opus-4-6-thinking' && !pinnedKeys.includes('claude-opus-5-5')) {
-            rawModel = accountCanonMap.get('claude-opus-5-5');
-        } else if (!rawModel && canonKey === 'gemini-3.1-pro' && !pinnedKeys.includes('gemini-2.5-pro')) {
-            rawModel = accountCanonMap.get('gemini-2.5-pro');
-        } else if (!rawModel && canonKey === 'gemini-2.5-pro' && !pinnedKeys.includes('gemini-3.1-pro')) {
-            rawModel = accountCanonMap.get('gemini-3.1-pro');
-        }
-        const label = getCanonicalModelDisplayName(rawModel?.name || canonKey);
-
-        let Icon = Gemini.Color;
-        if (canonKey.includes('claude')) {
-            Icon = Claude.Color;
-        } else if (canonKey.includes('gpt') || canonKey.includes('oss')) {
-            Icon = OpenAI.Avatar;
-        }
-
-        results.push({
-            id: canonKey,
-            label,
-            Icon,
-            data: rawModel || ({ name: canonKey, percentage: 0, percentage_known: false, reset_time: '' } as ModelQuota),
-        });
-    }
-
-    return results;
+    return pinned.map(key => {
+        const planner = reported.get(PLANNERS[key]);
+        const replacement = REPLACEMENTS[key];
+        return reported.get(key)
+            ?? (planner && { ...planner, name: key, display_name: undefined })
+            ?? (replacement && !pinned.includes(replacement) ? reported.get(replacement) : undefined)
+            ?? { name: key, percentage: 0, percentage_known: false, reset_time: '' };
+    });
 }
-

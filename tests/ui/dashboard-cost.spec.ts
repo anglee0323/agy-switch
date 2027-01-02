@@ -16,21 +16,20 @@ for (const language of ['zh', 'en']) for (const partial of [false, true]) test(`
     };
     await page.addInitScript({ content: `(${setupSettingsFixture.toString()})(${JSON.stringify({ language })});(${override.toString()})(${partial});` });
     await page.goto('/');
-    const table = page.getByRole('table'), card = page.locator('[data-dashboard-card="api_cost"]');
+    const table = page.getByRole('table'), card = page.locator('[data-fact="api_cost"]');
     await expect(table.getByRole('row').filter({ hasText: 'claude-opus' })).toContainText('$5.00');
     await expect(table.getByRole('row').filter({ hasText: 'gemini-2.5-flash' }).first()).toContainText('$0.30');
     await expect(card).toContainText('$5.30');
-    await expect(card.locator('[data-card-detail]')).toContainText(language === 'zh' ? `${partial ? 3 : 2} 次请求` : `${partial ? 3 : 2} requests`);
-    await expect(card.locator('[data-card-detail]')).not.toContainText('Google');
+    await expect(page.locator('[data-fact="request_count"]')).toContainText(partial ? '3' : '2');
+    await expect(table.getByRole('row').nth(1)).toContainText('claude-opus');
+    await expect(table.getByRole('row').nth(1)).toContainText('94.3%');
     if (partial) {
         await expect(table.getByRole('row').filter({ hasText: 'gemini-2.5-flash-lite' })).toContainText(language === 'zh' ? '未计价' : 'Unpriced');
         await expect(card).toContainText(language === 'zh' ? '1 个模型未计价' : '1 model unpriced');
     } else await expect(card).not.toContainText(language === 'zh' ? '未计价' : 'unpriced');
-    await page.getByRole('button', { name: language === 'zh' ? '预估费用' : 'Estimated cost' }).click();
-    await expect(page.getByText(language === 'zh' ? partial ? '部分估算' : '预估费用' : partial ? 'Partial estimate' : 'Estimated cost', { exact: true }).last()).toBeVisible();
     for (const width of [1046, 1440]) {
         await page.setViewportSize({ width, height: 900 });
-        expect(await card.locator('[data-card-detail]').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
     if (language === 'zh') await page.screenshot({ path: test.info().outputPath(`dashboard-cost-${partial ? 'partial' : 'complete'}.png`) });
     if (language === 'en') expect(await page.locator('main').innerText()).not.toMatch(/[\u3400-\u9fff]/);
@@ -60,14 +59,12 @@ for (const language of ['zh', 'en']) test(`Gemini internal and display aliases s
     };
     await page.addInitScript({ content: `(${setupSettingsFixture.toString()})(${JSON.stringify({ language })});(${override.toString()})();` });
     await page.goto('/');
-    const table = page.getByRole('table'), card = page.locator('[data-dashboard-card="api_cost"]');
+    const table = page.getByRole('table'), card = page.locator('[data-fact="api_cost"]');
     for (const name of ['gemini-3.8-flash-n', 'Gemini 3.8 Flash (High)', 'gemini-3.8-flash-exp-b', 'gemini-3.8-flash-exp-future-2027']) {
         await expect(table.getByRole('row').filter({ has: page.getByText(name, { exact: true }) })).toContainText('$0.75');
     }
     await expect(card).toContainText('$3.00');
     await expect(table).not.toContainText(language === 'zh' ? '未计价' : 'Unpriced');
     await expect(card).not.toContainText(language === 'zh' ? '未计价' : 'unpriced');
-    await page.getByRole('button', { name: language === 'zh' ? '预估费用' : 'Estimated cost' }).click();
-    await expect(page.getByText(language === 'zh' ? '部分估算' : 'Partial estimate', { exact: true })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath(`gemini-pricing-${language}.png`) });
 });

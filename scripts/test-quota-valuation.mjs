@@ -17,7 +17,7 @@ const { formatSingleCurrency, formatCurrencyAmount, formatCurrencyCompact, forma
 const qvCode = transpile('../src/utils/quotaValuation.ts')
     .replace(/from\s+['"]\.\/currency['"]/g, `from "data:text/javascript;base64,${Buffer.from(currencyCode).toString('base64')}"`);
 const qvModule = await import(`data:text/javascript;base64,${Buffer.from(qvCode).toString('base64')}`);
-const { formatCompactTokens, findBucketForWeekly, findBucketFor5h, formatValuationDisplay, formatValuationStructured } = qvModule;
+const { formatCompactTokens, findBucketForWeekly, findBucketFor5h, formatValuationDisplay, formatValuationSummary } = qvModule;
 
 test('currency formatting: single, amount, compact and withRate', () => {
     // formatSingleCurrency
@@ -265,82 +265,32 @@ test('formatValuationDisplay renders tokens-only display when unpriced models la
     assert.ok(!usedTotalRes.line.includes('$0.00'), 'Must not display fake $0.00');
 });
 
-test('formatValuationStructured outputs structured fields for 3-tier card UI', () => {
-    // 1. none / undefined returns null
-    assert.equal(formatValuationStructured(undefined), null);
-    assert.equal(formatValuationStructured({ provenance: 'none' }), null);
+test('formatValuationSummary keeps the amount short and the source in the hint', () => {
+    assert.equal(formatValuationSummary(undefined), null);
+    assert.equal(formatValuationSummary({ provenance: 'none' }), null);
 
-    // 2. observed standard valuation (remaining mode)
-    const observedBucket = {
-        bucket_id: 'gemini-5h',
-        window: '5h',
-        pool: 'gemini',
-        remaining_fraction: 0.98,
-        reset_time: '2026-11-07T15:00:00Z',
-        provenance: 'observed',
-        used_usd: 0.02,
-        used_cny: 0.145,
-        used_tokens: 34_000,
-        estimated_total_usd: 1.18,
-        estimated_total_cny: 8.555,
-        estimated_total_tokens: 1_800_000,
-        estimated_remaining_usd: 1.16,
-        estimated_remaining_cny: 8.41,
-        estimated_remaining_tokens: 1_766_000,
+    const observed = {
+        bucket_id: 'gemini-5h', window: '5h', pool: 'gemini', remaining_fraction: 0.98,
+        reset_time: '2026-11-07T15:00:00Z', provenance: 'observed',
+        used_usd: 0.02, used_cny: 0.145, used_tokens: 34_000,
+        estimated_total_usd: 1.18, estimated_total_cny: 8.555, estimated_total_tokens: 1_800_000,
+        estimated_remaining_usd: 1.16, estimated_remaining_cny: 8.41, estimated_remaining_tokens: 1_766_000,
     };
+    const summary = (changes, ...rest) => formatValuationSummary({ ...observed, ...changes }, ...rest);
 
-    const resZh = formatValuationStructured(observedBucket, 'usd', 'remaining', true);
-    assert.ok(resZh);
-    assert.equal(resZh.usedText, '$0.02 / 34K');
-    assert.equal(resZh.quotaText, '剩余 $1.16 / 1.77M');
-    assert.equal(resZh.badge, undefined);
-    assert.ok(resZh.title.includes('已消耗: $0.02 (34K)'));
-    assert.ok(resZh.title.includes('预估总额: $1.18 (1.8M)'));
+    assert.equal(summary({}).amount, '≈$1.16');
+    assert.equal(summary({}, 'cny').amount, '≈¥8.41');
+    assert.equal(summary({}, 'usd', 'used_and_total').amount, '$0.02 / $1.18');
+    assert.ok(summary({}).title.includes('已消耗: $0.02 (34K)'));
+    assert.ok(summary({}).title.includes('预估总额: $1.18 (1.8M)'));
+    assert.ok(summary({ provenance: 'calibrated' }).title.includes('同档位历史样本校准'));
+    assert.ok(summary({ provenance: 'estimated_reference' }, 'usd', 'remaining', false).title.includes('Tier Benchmark'));
+    // An unpriced pool shows tokens, never a made-up $0.00.
+    assert.equal(summary({ estimated_remaining_usd: undefined, estimated_total_usd: undefined }).amount, '≈1.77M');
+    assert.equal(summary({ provenance: 'used_only' }).amount, '已用 $0.02');
 
-    // 3. used_and_total display mode
-    const resTotal = formatValuationStructured(observedBucket, 'usd', 'used_and_total', true);
-    assert.ok(resTotal);
-    assert.equal(resTotal.usedText, '$0.02 / 34K');
-    assert.equal(resTotal.quotaText, '总额 $1.18 / 1.8M');
-
-    // 4. calibrated with badge
-    const calBucket = {
-        ...observedBucket,
-        provenance: 'calibrated',
-    };
-    const resCal = formatValuationStructured(calBucket, 'usd', 'remaining', true);
-    assert.ok(resCal);
-    assert.equal(resCal.badge, '校准');
-
-    // 5. estimated_reference with badge
-    const estBucket = {
-        ...observedBucket,
-        provenance: 'estimated_reference',
-    };
-    const resEst = formatValuationStructured(estBucket, 'usd', 'remaining', true);
-    assert.ok(resEst);
-    assert.equal(resEst.badge, '预估');
-
-    // 6. English mode
-    const resEn = formatValuationStructured(estBucket, 'usd', 'remaining', false);
-    assert.ok(resEn);
-    assert.equal(resEn.quotaText, 'Left $1.16 / 1.77M');
-    assert.equal(resEst.badge, '预估');
-    assert.equal(resEn.badge, 'Est');
-
-    // 7. Cycle delta and CoC percentage badges
-    const cycleBucket = {
-        ...observedBucket,
-        last_delta_fraction: -0.07,
-        delta_total_pct: 8.5,
-    };
-    const resCycle = formatValuationStructured(cycleBucket, 'usd', 'remaining', true);
-    assert.ok(resCycle);
-    assert.equal(resCycle.lastDeltaText, '↓7%');
-    assert.equal(resCycle.cycleCompareText, '环比 +9%');
-    assert.equal(resCycle.cycleCompareTone, 'increase');
-    assert.ok(resCycle.title.includes('最近单次变化: ↓7%'));
-    assert.ok(resCycle.title.includes('周期环比变化: 环比 +9%'));
+    const changed = summary({ last_delta_fraction: -0.07, delta_total_pct: 8.5 }).title;
+    assert.ok(changed.includes('最近单次变化: ↓7%'));
+    assert.ok(changed.includes('比上个周期: +9%'));
+    assert.ok(!summary({ provenance: 'calibrated', delta_total_pct: 8.5 }).title.includes('比上个周期'));
 });
-
-

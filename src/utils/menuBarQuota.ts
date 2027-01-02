@@ -1,14 +1,13 @@
 import type { QuotaData, ModelQuota } from "../types/account";
 import { quotaPoolKind, type QuotaPoolKind } from './accountDashboard';
 
-/** Shared by account cards and tables; preserve dedicated and future pool names. */
+/** Weekly buckets by pool; dedicated and future pool names are preserved. */
 export function weeklyQuotaItems(quota?: QuotaData) {
   return (quota?.quota_groups || []).flatMap(group => group.buckets
     .filter(b => b.window.trim().toLowerCase() === 'weekly' || b.bucket_id.toLowerCase().endsWith('-weekly'))
     .map(b => {
       const kind = quotaPoolKind(b.bucket_id, group.display_name);
-      return { id: `${group.display_name}-${b.bucket_id}`, bucketId: b.bucket_id, title: kind === 'argon' ? 'Gemini 4 Argon' : kind === 'carbon' ? 'Gemini 4 Carbon' : kind === 'gemini' ? 'Gemini' : kind === 'other' ? 'Claude / GPT' : group.display_name || b.display_name || b.bucket_id,
-        shared: kind === 'gemini' || kind === 'other', isClaude: kind === 'other',
+      return { id: `${group.display_name}-${b.bucket_id}`, bucketId: b.bucket_id, kind, title: kind === 'argon' ? 'Gemini 4 Argon' : kind === 'carbon' ? 'Gemini 4 Carbon' : kind === 'gemini' ? 'Gemini' : kind === 'other' ? 'Claude / GPT' : group.display_name || b.display_name || b.bucket_id,
         percentage: observedPercentage(b.remaining_fraction, b.remaining_fraction_known, true), resetTime: b.reset_time };
     }));
 }

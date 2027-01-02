@@ -1,9 +1,3 @@
-export function getQuotaColor(percentage: number): string {
-    if (percentage >= 50) return 'success';
-    if (percentage >= 20) return 'warning';
-    return 'error';
-}
-
 export function parseFlexibleDate(dateStr: string | undefined | null): Date | null {
     if (!dateStr || dateStr.trim() === '') return null;
     const trimmed = dateStr.trim();

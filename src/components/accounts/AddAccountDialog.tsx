@@ -1,24 +1,25 @@
 import { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { Plus, Database, Globe, FileSearch, Loader2, CheckCircle2, XCircle, Copy, Check, Info, Link2 } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Loader2, Plus, XCircle } from 'lucide-react';
 import { useAccountStore } from '../../stores/useAccountStore';
 import { useTranslation } from 'react-i18next';
 import { listen } from '@tauri-apps/api/event';
 import { open } from '@tauri-apps/plugin-dialog';
 import { request as invoke } from '../../utils/request';
 import { isTauri } from '../../utils/env';
+import { cn } from '../../utils/cn';
+import Dialog from '../ui/Dialog';
+import Segmented from '../ui/Segmented';
 import { parseAccountTransfer } from '../../utils/accountTransfer';
 import { importAccountTransfer, importLocalAccountsReport, type LocalImportSource } from '../../services/accountService';
 import { copyToClipboard } from '../../utils/clipboard';
 
 interface AddAccountDialogProps {
     onAdd: (email: string, refreshToken: string) => Promise<void>;
-    showText?: boolean;
 }
 
 type Status = 'idle' | 'loading' | 'success' | 'error';
 
-function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
+function AddAccountDialog({ onAdd }: AddAccountDialogProps) {
     const { t } = useTranslation();
     const fetchAccounts = useAccountStore(state => state.fetchAccounts);
     const [isOpen, setIsOpen] = useState(false);
@@ -480,286 +481,141 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
     const StatusAlert = () => {
         if (status === 'idle' || !message) return null;
 
-        const styles = {
-            loading: 'alert-info',
-            success: 'alert-success',
-            error: 'alert-error'
-        };
-
-        const icons = {
-            loading: <Loader2 className="w-5 h-5 animate-spin" />,
-            success: <CheckCircle2 className="w-5 h-5" />,
-            error: <XCircle className="w-5 h-5" />
-        };
-
+        const Icon = status === 'loading' ? Loader2 : status === 'success' ? CheckCircle2 : XCircle;
         return (
-            <div className={`alert ${styles[status]} mb-4 text-sm py-2 shadow-sm`}>
-                {icons[status]}
-                <div><span>{message}</span>{importSources.length > 0 && <><p className="mt-2">{t('accounts.add.import.failure_hint')}</p><ul className="mt-2 max-h-36 overflow-y-auto space-y-1 text-xs">{importSources.map((source, index) => <li key={index} className="break-all">{source.source}: {t('accounts.add.import.status_' + source.status)}</li>)}</ul></>}</div>
+            <div
+                role={status === 'error' ? 'alert' : 'status'}
+                className={cn('mb-4 flex gap-2.5 rounded-lg px-3 py-2.5 text-sm', status === 'loading' ? 'bg-accent-soft text-accent' : status === 'success' ? 'bg-ok-soft text-ok-text' : 'bg-bad-soft text-bad-text')}
+            >
+                <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', status === 'loading' && 'animate-spin')} aria-hidden />
+                <div className="min-w-0 break-words">
+                    <p>{message}</p>
+                    {importSources.length > 0 && <>
+                        <p className="mt-2">{t('accounts.add.import.failure_hint')}</p>
+                        <ul className="mt-2 space-y-1 text-xs">
+                            {importSources.map((source, index) => <li key={index} className="break-all">{source.source}: {t('accounts.add.import.status_' + source.status)}</li>)}
+                        </ul>
+                    </>}
+                </div>
             </div>
         );
     };
 
+    const busy = status === 'loading', finished = busy || status === 'success';
+
     return (
         <>
-            <button
-                className="px-2.5 lg:px-4 py-2 bg-white dark:bg-base-100 text-gray-700 dark:text-gray-300 text-sm font-medium rounded-lg hover:bg-gray-50 dark:hover:bg-base-200 transition-colors flex items-center gap-2 shadow-sm border border-gray-200/50 dark:border-base-300"
-                onClick={() => {
-                    console.log('AddAccountDialog button clicked');
-                    setIsOpen(true);
-                }}
-                title={!showText ? t('accounts.add_account') : undefined}
-            >
-                <Plus className="w-4 h-4" />
-                {showText && <span className="hidden lg:inline">{t('accounts.add_account')}</span>}
+            <button type="button" className="btn btn-primary" onClick={() => setIsOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden />
+                {t('accounts.add_account')}
             </button>
 
-            {isOpen && createPortal(
-                <div
-                    className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/50 backdrop-blur-sm"
-                    style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}
-                >
-                    {/* Draggable Top Region */}
-                    <div data-tauri-drag-region className="fixed top-0 left-0 right-0 h-8 z-[1]" />
-
-                    {/* Click outside to close */}
-                    <div className="absolute inset-0 z-[0]" onClick={() => void closeDialog()} />
-
-                    <div className="bg-white dark:bg-base-100 text-gray-900 dark:text-base-content rounded-2xl shadow-2xl w-full max-w-lg p-6 relative z-[10] m-4 max-h-[90vh] overflow-y-auto">
-                        <h3 className="font-bold text-lg mb-4">{t('accounts.add.title')}</h3>
-
-                        {/* Tab 导航 - 胶囊风格 */}
-
-                        <div className="bg-gray-100 dark:bg-base-200 p-1 rounded-xl mb-6 grid grid-cols-3 gap-1">
-                            <button
-                                className={`py-2 px-3 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === 'oauth'
-                                    ? 'bg-white dark:bg-base-100 shadow-sm text-blue-600 dark:text-blue-400'
-                                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-base-300'
-                                    } `}
-                                onClick={() => setActiveTab('oauth')}
-                            >
-                                {t('accounts.add.tabs.oauth')}
+            {isOpen && (
+                <Dialog
+                    title={t('accounts.add.title')}
+                    titleId="add-account-title"
+                    className="max-w-lg"
+                    onClose={() => void closeDialog()}
+                    footer={<>
+                        <button type="button" className="btn" onClick={() => void closeDialog()}>{t('accounts.add.btn_cancel')}</button>
+                        {activeTab === 'token' && (
+                            <button type="button" className="btn btn-primary" onClick={status === 'success' ? () => void closeDialog() : handleSubmit} disabled={busy}>
+                                {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                                {t('accounts.add.btn_confirm')}
                             </button>
-                            <button
-                                className={`py-2 px-3 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === 'token'
-                                    ? 'bg-white dark:bg-base-100 shadow-sm text-blue-600 dark:text-blue-400'
-                                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-base-300'
-                                    } `}
-                                onClick={() => setActiveTab('token')}
-                            >
-                                {t('accounts.add.tabs.token')}
-                            </button>
-                            <button
-                                className={`py-2 px-3 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === 'import'
-                                    ? 'bg-white dark:bg-base-100 shadow-sm text-blue-600 dark:text-blue-400'
-                                    : 'text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 hover:bg-gray-200/50 dark:hover:bg-base-300'
-                                    } `}
-                                onClick={() => setActiveTab('import')}
-                            >
-                                {t('accounts.add.tabs.import')}
-                            </button>
-                        </div>
-
-                        {/* 添加 Web 模式提示 */}
-                        {!isTauri() && (
-                            <div className="alert alert-info mb-4 text-xs py-2 flex items-center gap-2 bg-blue-50 dark:bg-blue-900/10 text-blue-600 dark:text-blue-400 border-blue-100 dark:border-blue-800">
-                                <Info className="w-4 h-4" />
-                                <span>{t('accounts.add.oauth.web_hint', '将在新窗口中打开 Google 登录页')}</span>
-                            </div>
                         )}
-
-                        {/* 状态提示区 */}
-                        <StatusAlert />
-
-                        <div className="min-h-[200px]">
-                            {/* OAuth 授权 */}
-                            {activeTab === 'oauth' && (
-                                <div className="space-y-6 py-4">
-                                    <div className="text-center space-y-3">
-                                        <div className="bg-blue-50 dark:bg-blue-900/20 p-6 rounded-full w-20 h-20 mx-auto flex items-center justify-center">
-                                            <Globe className="w-10 h-10 text-blue-500" />
-                                        </div>
-                                        <div className="space-y-1">
-                                            <h4 className="font-medium text-gray-900 dark:text-gray-100">{t('accounts.add.oauth.recommend')}</h4>
-                                            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-xs mx-auto">
-                                                {t('accounts.add.oauth.desc')}
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="space-y-3">
-                                        <button
-                                            className="w-full px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-xl shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
-                                            onClick={handleOAuth}
-                                            disabled={status === 'loading' || status === 'success'}
-                                        >
-                                            {status === 'loading' ? t('accounts.add.oauth.btn_waiting') : t('accounts.add.oauth.btn_start')}
-                                        </button>
-
-                                        {oauthUrl && (
-                                            <div className="space-y-2">
-                                                <div className="text-[11px] text-gray-500 dark:text-gray-400 text-left">
-                                                    {t('accounts.add.oauth.link_label')} · {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
-                                                    <button
-                                                        type="button"
-                                                        className="ml-2 underline disabled:opacity-50"
-                                                        onClick={renewOAuth}
-                                                        disabled={status === 'loading' || status === 'success'}
-                                                    >
-                                                        {t('accounts.add.oauth.renew')}
-                                                    </button>
-                                                </div>
-                                                <button
-                                                    type="button"
-                                                    className="w-full px-4 py-2 bg-white dark:bg-base-100 text-gray-600 dark:text-gray-300 text-sm font-medium rounded-xl border border-dashed border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-base-200 transition-all flex items-center gap-2"
-                                                    onClick={handleCopyUrl}
-                                                    disabled={remaining === 0}
-                                                    title={t('accounts.add.oauth.link_click_to_copy')}
-                                                >
-                                                    {oauthUrlCopied ? (
-                                                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                                    ) : (
-                                                        <Copy className="w-3.5 h-3.5" />
-                                                    )}
-                                                    <code className="text-[11px] font-mono truncate flex-1 text-left">
-                                                        {oauthUrl}
-                                                    </code>
-                                                    <span className="text-[11px] whitespace-nowrap">
-                                                        {oauthUrlCopied ? t('accounts.add.oauth.copied') : t('accounts.add.oauth.copy_link')}
-                                                    </span>
-                                                </button>
-
-                                                <button
-                                                    type="button"
-                                                    className="w-full px-4 py-2 bg-white dark:bg-base-100 text-gray-700 dark:text-gray-300 text-sm font-medium rounded-xl border border-gray-200 dark:border-base-300 hover:bg-gray-50 dark:hover:bg-base-200 transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
-                                                    onClick={handleCompleteOAuth}
-                                                    disabled={status === 'loading' || status === 'success'}
-                                                >
-                                                    <CheckCircle2 className="w-4 h-4" />
-                                                    {t('accounts.add.oauth.btn_finish')}
-                                                </button>
-                                            </div>
-                                        )}
-
-                                        {/* Manual Code Entry - Always enabled to rescue stuck flows */}
-                                        <div className="pt-4 mt-2 border-t border-gray-100 dark:border-base-200">
-                                            <div className="text-[11px] font-medium text-gray-400 dark:text-gray-500 mb-2 uppercase tracking-wider">
-                                                {t('accounts.add.oauth.manual_hint')}
-                                            </div>
-                                            <div className="relative group/manual flex gap-2">
-                                                <div className="relative flex-1">
-                                                    <input
-                                                        type="text"
-                                                        className="w-full text-xs py-2 px-3 bg-white dark:bg-base-100 border border-gray-200 dark:border-base-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all placeholder:text-gray-300 dark:placeholder:text-gray-600"
-                                                        placeholder={t('accounts.add.oauth.manual_placeholder')}
-                                                        value={manualCode}
-                                                        onChange={(e) => setManualCode(e.target.value)}
-                                                    />
-                                                </div>
-                                                <button
-                                                    className="px-4 py-2 bg-neutral text-white dark:bg-white dark:text-neutral text-xs font-semibold rounded-xl hover:opacity-90 active:scale-95 transition-all disabled:opacity-50 disabled:scale-100 flex items-center gap-1.5"
-                                                    onClick={handleManualSubmit}
-                                                    disabled={!manualCode.trim() || status === 'success'}
-                                                >
-                                                    <Link2 className="w-3.5 h-3.5" />
-                                                    {t('common.submit')}
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Refresh Token */}
-                            {activeTab === 'token' && (
-                                <div className="space-y-4 py-2">
-                                    <div className="bg-gray-50 dark:bg-base-200 p-4 rounded-lg border border-gray-200 dark:border-base-300">
-                                        <div className="flex justify-between items-center mb-2">
-                                            <span className="text-sm font-medium text-gray-500 dark:text-gray-400">{t('accounts.add.token.label')}</span>
-                                        </div>
-                                        <textarea
-                                            className="textarea textarea-bordered w-full h-32 font-mono text-xs leading-relaxed focus:outline-none focus:border-blue-500 transition-colors bg-white dark:bg-base-100 text-gray-900 dark:text-base-content border-gray-300 dark:border-base-300 placeholder:text-gray-400"
-                                            placeholder={t('accounts.add.token.placeholder')}
-                                            value={refreshToken}
-                                            onChange={(e) => setRefreshToken(e.target.value)}
-                                            disabled={status === 'loading' || status === 'success'}
-                                        />
-                                        <p className="text-[10px] text-gray-400 mt-2">
-                                            {t('accounts.add.token.hint')}
-                                            <input type="file" accept=".json,application/json" aria-label={t('accounts.add.token.choose_file')} disabled={status === 'loading'} className="block mt-2 file-input file-input-bordered file-input-sm w-full" onChange={async event => { const file = event.target.files?.[0]; if (file) { setRefreshToken(await file.text()); setStatus('idle'); } }} />
-                                        </p>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* 从本机导入 */}
-                            {activeTab === 'import' && (
-                                <div className="space-y-4 py-2">
-                                    <section className="space-y-3 rounded-2xl border border-gray-100 bg-gray-50/60 p-4 dark:border-base-300 dark:bg-base-200/40">
-                                        <div className="space-y-1">
-                                            <h4 className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-200">
-                                                <Database className="w-4 h-4 text-blue-500" />
-                                                {t('accounts.add.import.scan_title')}
-                                            </h4>
-                                            <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                                                {t('accounts.add.import.scan_desc')}
-                                            </p>
-                                        </div>
-                                        <button
-                                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-medium text-white shadow-sm shadow-blue-500/20 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-                                            onClick={handleImportDb}
-                                            disabled={status === 'loading'}
-                                        >
-                                            {status === 'loading' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
-                                            {t('accounts.add.import.scan_btn')}
-                                        </button>
-                                    </section>
-
-                                    <section className="space-y-3 rounded-2xl border border-dashed border-gray-200 p-4 dark:border-base-300">
-                                        <div className="space-y-1">
-                                            <h4 className="flex items-center gap-2 text-sm font-semibold text-gray-800 dark:text-gray-200">
-                                                <FileSearch className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-                                                {t('accounts.add.import.file_title')}
-                                            </h4>
-                                            <p className="text-xs leading-relaxed text-gray-500 dark:text-gray-400">
-                                                {t('accounts.add.import.file_desc')}
-                                            </p>
-                                        </div>
-                                        <button
-                                            className="flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition-all hover:border-blue-300 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-60 dark:border-base-300 dark:bg-base-100 dark:text-gray-300 dark:hover:text-blue-400"
-                                            onClick={handleImportCustomDb}
-                                            disabled={status === 'loading' || (status === 'success' && importSources.length === 0)}
-                                        >
-                                            <FileSearch className="w-4 h-4" />
-                                            {t('accounts.add.import.file_btn')}
-                                        </button>
-                                    </section>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="flex gap-3 w-full mt-6">
-                            <button
-                                className="flex-1 px-4 py-2.5 bg-gray-100 dark:bg-base-200 text-gray-700 dark:text-gray-300 font-medium rounded-xl hover:bg-gray-200 dark:hover:bg-base-300 transition-colors focus:outline-none focus:ring-2 focus:ring-200 dark:focus:ring-base-300"
-                                onClick={() => void closeDialog()}
-                            >
-                                {t('accounts.add.btn_cancel')}
-                            </button>
-                            {activeTab === 'token' && (
-                                <button
-                                    className="flex-1 px-4 py-2.5 text-white font-medium rounded-xl shadow-md transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 bg-blue-500 hover:bg-blue-600 focus:ring-blue-500 shadow-blue-100 dark:shadow-blue-900/30 flex justify-center items-center gap-2"
-                                    onClick={status === 'success' ? () => void closeDialog() : handleSubmit}
-                                    disabled={status === 'loading'}
-                                >
-                                    {status === 'loading' ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-                                    {t('accounts.add.btn_confirm')}
-                                </button>
-                            )}
-                        </div>
+                    </>}
+                >
+                    <div className="mb-4">
+                        <Segmented
+                            label={t('accounts.add.title')}
+                            options={(['oauth', 'token', 'import'] as const).map(value => ({ value, label: t(`accounts.add.tabs.${value}`) }))}
+                            value={activeTab}
+                            onChange={setActiveTab}
+                        />
                     </div>
-                </div >,
-                document.body
-            )
-            }
+                    {!isTauri() && <p className="mb-4 rounded-lg bg-accent-soft px-3 py-2.5 text-accent">{t('accounts.add.oauth.web_hint')}</p>}
+                    <StatusAlert />
+
+                    {activeTab === 'oauth' && (
+                        <div className="space-y-4">
+                            <p className="text-muted">{t('accounts.add.oauth.desc')}</p>
+                            <button type="button" className="btn btn-primary h-9 w-full" onClick={handleOAuth} disabled={finished}>
+                                {t(busy ? 'accounts.add.oauth.btn_waiting' : 'accounts.add.oauth.btn_start')}
+                            </button>
+                            {oauthUrl && (
+                                <div className="space-y-2">
+                                    <div className="flex items-center justify-between text-xs text-muted">
+                                        <span>{t('accounts.add.oauth.link_label')} · {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</span>
+                                        <button type="button" className="text-accent hover:underline disabled:opacity-50" onClick={renewOAuth} disabled={finished}>{t('accounts.add.oauth.renew')}</button>
+                                    </div>
+                                    <button type="button" className="btn h-9 w-full justify-start" onClick={handleCopyUrl} disabled={remaining === 0} title={t('accounts.add.oauth.link_click_to_copy')}>
+                                        {oauthUrlCopied ? <Check className="h-4 w-4 shrink-0 text-ok-text" aria-hidden /> : <Copy className="h-4 w-4 shrink-0" aria-hidden />}
+                                        <code className="min-w-0 flex-1 truncate text-left text-xs text-muted">{oauthUrl}</code>
+                                        <span>{t(oauthUrlCopied ? 'accounts.add.oauth.copied' : 'accounts.add.oauth.copy_link')}</span>
+                                    </button>
+                                    <button type="button" className="btn h-9 w-full" onClick={handleCompleteOAuth} disabled={finished}>{t('accounts.add.oauth.btn_finish')}</button>
+                                </div>
+                            )}
+                            {/* Always available, so a stuck browser flow can still be finished by hand. */}
+                            <div className="space-y-2 border-t border-line pt-4">
+                                <label htmlFor="oauth-manual-code" className="block text-xs text-muted">{t('accounts.add.oauth.manual_hint')}</label>
+                                <div className="flex gap-2">
+                                    <input
+                                        id="oauth-manual-code"
+                                        type="text"
+                                        className="field h-9 min-w-0 flex-1"
+                                        placeholder={t('accounts.add.oauth.manual_placeholder')}
+                                        value={manualCode}
+                                        onChange={event => setManualCode(event.target.value)}
+                                    />
+                                    <button type="button" className="btn h-9" onClick={handleManualSubmit} disabled={!manualCode.trim() || status === 'success'}>{t('common.submit')}</button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {activeTab === 'token' && (
+                        <div className="space-y-2">
+                            <textarea
+                                aria-label={t('accounts.add.token.label')}
+                                className="field h-40 w-full resize-y py-2 font-mono text-xs leading-relaxed"
+                                placeholder={t('accounts.add.token.placeholder')}
+                                value={refreshToken}
+                                onChange={event => setRefreshToken(event.target.value)}
+                                disabled={finished}
+                            />
+                            <p className="text-xs text-muted">{t('accounts.add.token.hint')}</p>
+                            <input
+                                type="file"
+                                accept=".json,application/json"
+                                aria-label={t('accounts.add.token.choose_file')}
+                                disabled={busy}
+                                className="block w-full text-xs text-muted file:mr-3 file:h-7 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-line file:bg-surface file:px-3 file:text-sm file:text-fg hover:file:bg-sunk"
+                                onChange={async event => { const file = event.target.files?.[0]; if (file) { setRefreshToken(await file.text()); setStatus('idle'); } }}
+                            />
+                        </div>
+                    )}
+
+                    {activeTab === 'import' && (
+                        <div className="divide-y divide-line">
+                            <section className="space-y-2 pb-4">
+                                <h3 className="font-semibold">{t('accounts.add.import.scan_title')}</h3>
+                                <p className="text-xs text-muted">{t('accounts.add.import.scan_desc')}</p>
+                                <button type="button" className="btn btn-primary" onClick={handleImportDb} disabled={busy}>
+                                    {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+                                    {t('accounts.add.import.scan_btn')}
+                                </button>
+                            </section>
+                            <section className="space-y-2 pt-4">
+                                <h3 className="font-semibold">{t('accounts.add.import.file_title')}</h3>
+                                <p className="text-xs text-muted">{t('accounts.add.import.file_desc')}</p>
+                                <button type="button" className="btn" onClick={handleImportCustomDb} disabled={busy || (status === 'success' && importSources.length === 0)}>{t('accounts.add.import.file_btn')}</button>
+                            </section>
+                        </div>
+                    )}
+                </Dialog>
+            )}
         </>
     );
 }

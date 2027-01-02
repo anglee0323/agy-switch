@@ -30,7 +30,7 @@ test.beforeEach(async ({ page }) => {
         };
     }, callback);
     await page.goto('/accounts');
-    await page.getByTitle('Add Account', { exact: true }).click();
+    await page.getByRole('button', { name: 'Add account', exact: true }).click();
     await expect(page.getByText('https://example.invalid/login/1')).toBeVisible();
 });
 

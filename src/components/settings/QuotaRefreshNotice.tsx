@@ -37,7 +37,7 @@ export default function QuotaRefreshNotice() {
             onCancel={previouslyEnabled ? () => void resolve(true) : undefined}
             dismissOnBackdrop={false}
         >
-            <div className="space-y-2 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
+            <div className="space-y-2 text-sm leading-relaxed text-muted">
                 <p>{t('quota_refresh_notice.risk')}</p>
                 <p>{t('quota_refresh_notice.manual')}</p>
                 {previouslyEnabled && <p>{t('quota_refresh_notice.restore_hint')}</p>}

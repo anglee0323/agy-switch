@@ -5,22 +5,20 @@ import * as configService from '../services/configService';
 interface ConfigState {
     config: AppConfig | null;
     loading: boolean;
+    /** Why the settings could not be read. Whoever saves reports a failed save. */
     error: string | null;
 
-    // Actions
     loadConfig: () => Promise<void>;
-    saveConfig: (config: AppConfig, silent?: boolean) => Promise<void>;
-    updateTheme: (theme: string) => Promise<void>;
-    updateLanguage: (language: string) => Promise<void>;
-    toggleShowAllQuotas: () => void;
-    showAllQuotas: boolean;
+    /** Applies a change to the newest settings, after any change already being saved. Null saves nothing. */
+    patchConfig: (change: (config: AppConfig) => Partial<AppConfig> | null) => Promise<void>;
 }
+
+let lastSave: Promise<void> = Promise.resolve();
 
 export const useConfigStore = create<ConfigState>((set, get) => ({
     config: null,
     loading: false,
     error: null,
-    showAllQuotas: localStorage.getItem('antigravity_show_all_quotas') === 'true',
 
     loadConfig: async () => {
         set({ loading: true, error: null });
@@ -32,52 +30,23 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
         }
     },
 
-    saveConfig: async (config: AppConfig, silent: boolean = false) => {
-        if (!silent) set({ loading: true, error: null });
-        try {
-            await configService.saveConfig(config);
-            // Dedicated writers may finish while an ordinary save is pending.
+    patchConfig: (change) => {
+        const save = lastSave.then(async () => {
+            const { config } = get();
+            const patch = config && change(config);
+            if (!patch) return;
+            const next = { ...config, ...patch };
+            await configService.saveConfig(next);
+            // Dedicated writers may finish while this save is pending.
             // Keep their latest values in the UI, as the backend does on disk.
             set(state => ({ config: {
-                ...config,
-                desktop: state.config?.desktop ?? config.desktop,
-                menu_bar: state.config?.menu_bar ?? config.menu_bar,
-                dashboard: state.config?.dashboard ?? config.dashboard,
-                quota_refresh_notice: state.config?.quota_refresh_notice ?? config.quota_refresh_notice,
-            }, loading: false }));
-            const { isTauri } = await import('../utils/env');
-            if (isTauri()) {
-                const { invoke } = await import('@tauri-apps/api/core');
-                await invoke('set_window_theme', { theme: config.theme }).catch(() => {
-                });
-            }
-        } catch (error) {
-            set({ error: String(error), loading: false });
-            throw error;
-        }
+                ...next,
+                desktop: state.config?.desktop ?? next.desktop,
+                menu_bar: state.config?.menu_bar ?? next.menu_bar,
+                quota_refresh_notice: state.config?.quota_refresh_notice ?? next.quota_refresh_notice,
+            } }));
+        });
+        lastSave = save.catch(() => {});
+        return save;
     },
-
-    updateTheme: async (theme: string) => {
-        const { config } = get();
-        if (!config || config.theme === theme) return;
-
-        const newConfig = { ...config, theme };
-        await get().saveConfig(newConfig, true);
-    },
-
-    updateLanguage: async (language: string) => {
-        const { config } = get();
-        if (!config || config.language === language) return;
-
-        const newConfig = { ...config, language };
-        await get().saveConfig(newConfig, true);
-    },
-
-    toggleShowAllQuotas: () => {
-        const current = get().showAllQuotas;
-        const next = !current;
-        localStorage.setItem('antigravity_show_all_quotas', String(next));
-        set({ showAllQuotas: next });
-    },
-
 }));
