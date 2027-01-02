@@ -1,13 +1,8 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-    DEFAULT_PINNED_MODELS,
-    getCanonicalModelDisplayName,
-    getCanonicalModelKey,
-    getCanonicalModelSublabel,
-    getModelSortWeight,
-} from '../../config/modelConfig';
+import { DEFAULT_PINNED_MODELS, getModelSortWeight } from '../../config/modelConfig';
 import { useAccountStore } from '../../stores/useAccountStore';
+import { getCanonicalModelDisplayName, getCanonicalModelKey, getCanonicalModelSublabel } from '../../utils/modelCategory';
 import { showToast } from '../common/ToastContainer';
 import Dialog from '../ui/Dialog';
 

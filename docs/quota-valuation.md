@@ -33,22 +33,22 @@ shows no valuation, and a missing observation stays unknown.
 
 ## Settings
 
-Settings → Quota & Models → model display offers:
+Settings → Accounts & quota → Cost estimates offers:
 
 | Setting | Effect |
 | --- | --- |
-| Enable quota value | Shows or hides the valuation line; the percentage display is unchanged |
+| Show what quotas are worth in the account list | Shows or hides the valuation line; the percentage display is unchanged |
 | Currency | USD, CNY, or both side by side |
-| Display mode | Remaining value, or consumed value against the estimated total |
+| Estimate | Remaining value, or consumed value against the estimated total |
 | USD → CNY rate | Auto-refresh once per day from a public rate feed, or a fixed user value |
-| Reference caps | A 100% baseline per pool and window (Gemini, Claude/GPT, Argon, Carbon), replacing the calibrated median or the built-in per-plan reference |
+| Estimate quotas that have not been used yet | A 100% baseline per pool and window (Gemini, Claude/GPT, Argon, Carbon), replacing the calibrated median or the built-in per-plan reference |
 
 Changing these settings only changes presentation and the reference baseline; it
 never changes switching policy, thresholds or saved account data.
 
-## Cycle changes
+## Cycle history
 
-The **Cycle delta** action opens per-account cycle records: the consumption measured
+**Cycle history** in an account's menu, or the history button above the list, opens the records: the consumption measured
 in each completed or active window, the change against the previous cycle of the same
 bucket, and the checkpoints recorded while the window was open. Records are capped at
 24 cycles per bucket with up to 20 checkpoints each, so the file stays small.

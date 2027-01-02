@@ -27,26 +27,21 @@ The account page and quick dashboard switch App and initialized `agy` sessions t
 
 <table>
   <tr>
-    <td width="72%" valign="top"><strong>Usage dashboard</strong><br><img src="docs/screenshots/2026-10-06/dashboard-en.png" alt="Usage dashboard"></td>
+    <td width="72%" valign="top"><strong>Overview</strong><br><img src="docs/screenshots/2027-01-02/overview-en.png" alt="Overview"></td>
     <td width="28%" valign="top"><strong>macOS menu bar</strong><br><img src="docs/screenshots/2026-10-06/menu-bar-en.png" alt="macOS menu bar"></td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td width="50%" valign="top"><strong>Account list</strong><br><img src="docs/screenshots/2026-10-06/accounts-list-en.png" alt="Account list"></td>
-    <td width="50%" valign="top"><strong>Account cards</strong><br><img src="docs/screenshots/2026-10-06/accounts-cards-en.png" alt="Account cards"></td>
+    <td width="50%" valign="top"><strong>Accounts</strong><br><img src="docs/screenshots/2027-01-02/accounts-en.png" alt="Accounts"></td>
+    <td width="50%" valign="top"><strong>Settings</strong><br><img src="docs/screenshots/2027-01-02/settings-en.png" alt="Settings"></td>
   </tr>
 </table>
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><strong>Settings</strong><br><img src="docs/screenshots/2026-10-06/settings-en.png" alt="Settings"></td>
-    <td width="50%" valign="top"><strong>Terminal dashboard</strong><br><img src="docs/screenshots/2026-10-06/cli-en.png" alt="Terminal dashboard"></td>
-  </tr>
-</table>
+<strong>Terminal dashboard</strong><br><img src="docs/screenshots/2026-10-06/cli-en.png" width="50%" alt="Terminal dashboard">
 
-This gallery shows macOS 4.9.0; later changes are described below and in the linked guides. Menu bar usage and quotas are example data. Account remarks retain the language entered by the user. [Screenshot sources](docs/screenshots/2026-10-06/README.md)
+The Overview, Accounts and Settings pages show the current source with example data, so a released version can look different. The menu bar and terminal images are from macOS 4.9.0. Account remarks retain the language entered by the user. [Screenshot sources](docs/screenshots/2027-01-02/README.md)
 
 ## Installation
 
@@ -112,19 +107,18 @@ Antigravity App includes its own Simplified Chinese interface, so AntiGravity Sw
 
 | To… | Go to… |
 | --- | --- |
-| Check recent usage or model costs | Dashboard; choose a date range and Token usage or Estimated cost |
-| Check recent first-text latency and body output speed | Dashboard; medians from up to 10 local text responses across models and desktop/CLI, with sample count ([details](docs/response-performance.md)) |
-| Choose and reorder homepage summary cards | Settings > General > Dashboard cards; selections and drag order save automatically |
-| Compare five-hour and weekly quotas | Accounts; choose the quota window and list or card view |
-| Estimate what a quota is worth | Accounts; enable quota value in Settings to see consumed and remaining value in USD/CNY with token equivalents ([details](docs/quota-valuation.md)) |
-| Set account remarks or change account order | Accounts; edit a remark or drag an account into position |
-| Export or restore accounts | Accounts; use the trailing Export action for one account or a selection, then restore JSON through Add account ([details](docs/account-scopes.md)) |
-| Retry an unknown account plan | Accounts > Unknown; refresh quota to retry plan detection |
-| Configure a network proxy | Settings > General Preferences > Network proxy; follows system settings by default, changes apply automatically ([routing](docs/account-scopes.md#network-routing)) |
+| Check recent usage or model costs | Overview; choose a date range, then read the chart or the model table |
+| Check recent first-text latency and body output speed | Overview; medians from up to 10 local text responses across models and desktop/CLI, with sample count ([details](docs/response-performance.md)) |
+| Compare five-hour and weekly quotas | Accounts; every row shows both windows with their reset times |
+| Estimate what a quota is worth | Accounts; each quota shows its worth in USD or CNY, with the details on hover. Settings > Accounts & quota turns it off ([details](docs/quota-valuation.md)) |
+| Set account remarks or change account order | Accounts; use the … menu to edit a remark, or drag an account into position |
+| Export or restore accounts | Accounts; use Export in the … menu, or select several accounts first, then restore JSON through Add account ([details](docs/account-scopes.md)) |
+| Retry an unknown account plan | Accounts > Unknown plan; refresh the quota to retry plan detection |
+| Configure a network proxy | Settings > Advanced > Network proxy; follows system settings by default, changes apply automatically ([routing](docs/account-scopes.md#network-routing)) |
 | Check quotas and switch without the main window | macOS menu bar, or Windows/Linux tray dashboard |
-| Choose which model families the quick dashboard shows | Settings; Gemini, Claude/GPT, or both |
-| Show reset countdowns | Settings; on hover, always visible, or hidden |
-| Configure automatic switching | Settings; choose switch timing, account selection order, thresholds and backup candidates |
+| Choose which model families the quick dashboard shows | Settings > Menu bar; Gemini, Claude/GPT, or both |
+| Show reset countdowns | Settings > Menu bar; on hover, always visible, or hidden |
+| Configure automatic switching | Settings > Auto switch; choose switch timing, account selection order, thresholds and backup candidates |
 
 Smart switching has two separate choices: **when to switch** (wait for inactivity or act at the threshold), and **which account to choose** (priority order or round robin). Reorder backup candidates to suit your workflow. The background scheduler runs in the desktop app; CLI settings change the same policy but do not start a scheduler.
 
@@ -155,7 +149,7 @@ They are the remaining quota reported for each account and window. The quick das
 
 A reported Gemini 4 Argon weekly pool or Gemini 4 Carbon pool stays separate from shared Gemini quota. Visibility depends on what the account API reports. [Data sources and limits](docs/quota-pools.md)
 
-Quota readings come from Antigravity's internal quota APIs. Google has said that third-party software calling these APIs with a user's credentials can get the account suspended. From 4.10.19, automatic quota refresh is off by default: quotas are queried only when you refresh them, and adding or importing an account does not query its quota. Low-quota switching needs automatic refresh to monitor quota. You can turn it on in Settings → Quota & Models, at your own risk.
+Quota readings come from Antigravity's internal quota APIs. Google has said that third-party software calling these APIs with a user's credentials can get the account suspended. From 4.10.19, automatic quota refresh is off by default: quotas are queried only when you refresh them, and adding or importing an account does not query its quota. Low-quota switching needs automatic refresh to monitor quota. You can turn it on in Settings → Accounts & quota, at your own risk.
 
 ### Cost estimates
 
@@ -163,7 +157,7 @@ The estimate covers the API-equivalent cost of recorded usage using known model 
 
 ### Local usage freshness
 
-The homepage scans local records every minute while visible and when returning to the window. Scan time and latest usage-record time are separate: a background command can keep running after the model finishes replying, without generating more Antigravity tokens. Refresh rereads local records. [Dashboard details](docs/dashboard-overview.md)
+The Overview page scans local records every minute while visible and when returning to the window. Scan time and latest usage-record time are separate: a background command can keep running after the model finishes replying, without generating more Antigravity tokens. Refresh rereads local records. [Dashboard details](docs/dashboard-overview.md)
 
 ### Running tasks
 

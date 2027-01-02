@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DEFAULT_PINNED_MODELS, getCanonicalModelKey } from '../../config/modelConfig';
+import { DEFAULT_PINNED_MODELS } from '../../config/modelConfig';
 import { useConfigPatch } from '../../hooks/useConfigPatch';
 import { useConfigStore } from '../../stores/useConfigStore';
 import type { AppConfig } from '../../types/config';
+import { getCanonicalModelKey } from '../../utils/modelCategory';
 import { SettingPanel, SettingRow } from '../ui/SettingRow';
 import Switch from '../ui/Switch';
 import ModelPicker from './ModelPicker';

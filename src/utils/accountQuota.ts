@@ -16,21 +16,19 @@ export interface QuotaLine {
     valuation?: BucketValuation;
 }
 
-interface ShownModel { data?: ModelQuota }
-
 const DEDICATED = { argon: 'Argon', carbon: 'Carbon' } as const;
 const columnOf = (kind: QuotaPoolKind | null, name = ''): QuotaColumn =>
     kind === 'other' || (kind === null && !/gemini/i.test(name)) ? 'other' : 'gemini';
 
-function shownKinds(models: ShownModel[]): Set<QuotaPoolKind> {
-    return new Set(models.flatMap(({ data }) => {
-        const kind = data && modelQuotaPoolKind(data.name, data.display_name);
+function shownKinds(models: ModelQuota[]): Set<QuotaPoolKind> {
+    return new Set(models.flatMap(model => {
+        const kind = modelQuotaPoolKind(model.name, model.display_name);
         return kind ? [kind] : [];
     }));
 }
 
 /** Columns follow the models the user chose to show; choosing none of a family hides its column. */
-export function quotaColumns(models: ShownModel[]): QuotaColumn[] {
+export function quotaColumns(models: ModelQuota[]): QuotaColumn[] {
     const columns = new Set([...shownKinds(models)].map(kind => columnOf(kind)));
     return columns.size ? (['gemini', 'other'] as const).filter(column => columns.has(column)) : ['gemini', 'other'];
 }
@@ -39,14 +37,15 @@ export function quotaColumns(models: ShownModel[]): QuotaColumn[] {
  * Both windows of every pool in a column. The 5h value is the tightest of the
  * shown models, then the pool's own bucket. Nothing reported stays unknown.
  */
-export function accountQuotaLines(account: Account, models: ShownModel[], valuations?: BucketValuation[]): Record<QuotaColumn, QuotaLine[]> {
+export function accountQuotaLines(account: Account, models: ModelQuota[], valuations?: BucketValuation[]): Record<QuotaColumn, QuotaLine[]> {
     const quota = account.quota;
     const kinds = shownKinds(models);
     const weekly = weeklyQuotaItems(quota);
     const lines: Record<QuotaColumn, QuotaLine[]> = { gemini: [], other: [] };
 
     const modelValue = (kind: QuotaPoolKind, window: QuotaWindow) => models
-        .flatMap(({ data }) => data && modelQuotaPoolKind(data.name, data.display_name) === kind ? [modelQuotaForWindow(data, quota, window)] : [])
+        .filter(model => modelQuotaPoolKind(model.name, model.display_name) === kind)
+        .map(model => modelQuotaForWindow(model, quota, window))
         .filter(value => value.percentage !== null && value.window === window)
         .sort((a, b) => a.percentage! - b.percentage!)[0];
     // Two different readings of one pool cannot both be right; neither is shown.

@@ -23,30 +23,25 @@ AntiGravity Switch 把你的 Antigravity 账号集中到一个地方：查看哪
 | Antigravity IDE | 2.6 以下：独立 IDE 自己的凭据；2.6 及以上与桌面客户端共用登录，切换时一并重新打开 |
 | VS Code 中的 Antigravity 插件 | 插件凭据，无需重启 VS Code 主编辑器 |
 
-账号管理和快捷看板会一起切换 App 与已初始化的 `agy` 会话。2.6 以下的 IDE 可通过管理命令行或智能切换设置独立切换；IDE 2.6 及以上与 App 共用登录，切换 App 时会一并重新打开正在运行的 IDE。智能切换设置可选择全域同步、桌面客户端与命令行、Antigravity IDE 或 VS Code 插件。请先安装并初始化需要使用的客户端。兼容性取决于客户端版本和凭据存储方式；切换不会迁移正在运行的任务。本工具的管理命令 `agy-switch` 与 Google 的 `agy` 是两个不同的命令。[账号同步范围](docs/account-scopes.md)
+账号页和快捷看板会一起切换 App 与已初始化的 `agy` 会话。2.6 以下的 IDE 可通过管理命令行或智能切换设置独立切换；IDE 2.6 及以上与 App 共用登录，切换 App 时会一并重新打开正在运行的 IDE。智能切换设置可选择全域同步、桌面客户端与命令行、Antigravity IDE 或 VS Code 插件。请先安装并初始化需要使用的客户端。兼容性取决于客户端版本和凭据存储方式；切换不会迁移正在运行的任务。本工具的管理命令 `agy-switch` 与 Google 的 `agy` 是两个不同的命令。[账号同步范围](docs/account-scopes.md)
 
 <table>
   <tr>
-    <td width="72%" valign="top"><strong>用量首页</strong><br><img src="docs/screenshots/2026-10-06/dashboard-zh.png" alt="用量首页"></td>
+    <td width="72%" valign="top"><strong>总览</strong><br><img src="docs/screenshots/2027-01-02/overview-zh.png" alt="总览"></td>
     <td width="28%" valign="top"><strong>macOS 菜单栏</strong><br><img src="docs/screenshots/2026-10-06/menu-bar-zh.png" alt="macOS 菜单栏"></td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td width="50%" valign="top"><strong>账号列表</strong><br><img src="docs/screenshots/2026-10-06/accounts-list-zh.png" alt="账号列表"></td>
-    <td width="50%" valign="top"><strong>账号卡片</strong><br><img src="docs/screenshots/2026-10-06/accounts-cards-zh.png" alt="账号卡片"></td>
+    <td width="50%" valign="top"><strong>账号</strong><br><img src="docs/screenshots/2027-01-02/accounts-zh.png" alt="账号"></td>
+    <td width="50%" valign="top"><strong>设置</strong><br><img src="docs/screenshots/2027-01-02/settings-zh.png" alt="设置"></td>
   </tr>
 </table>
 
-<table>
-  <tr>
-    <td width="50%" valign="top"><strong>设置</strong><br><img src="docs/screenshots/2026-10-06/settings-zh.png" alt="设置"></td>
-    <td width="50%" valign="top"><strong>命令行看板</strong><br><img src="docs/screenshots/2026-10-06/cli-zh.png" alt="命令行看板"></td>
-  </tr>
-</table>
+<strong>命令行看板</strong><br><img src="docs/screenshots/2026-10-06/cli-zh.png" width="50%" alt="命令行看板">
 
-图库展示的是 macOS 4.9.0，后续变化见下文及相关指南。菜单栏的用量和额度为展示用示例数据，账号备注保留用户输入的语言。[截图来源](docs/screenshots/2026-10-06/README.md)
+总览、账号和设置是当前源码的界面，使用示例数据，已发布版本的样子可能不同。菜单栏和命令行截图来自 macOS 4.9.0。账号备注保留用户输入的语言。[截图来源](docs/screenshots/2027-01-02/README.md)
 
 ## 安装
 
@@ -101,7 +96,7 @@ agy-switch              # 命令行看板
 
 ## 第一次使用
 
-1. **添加账号**：打开账号管理，点击添加按钮，通过 Google 授权、刷新令牌或本机导入添加账号。命令行看板也支持授权和遮罩输入令牌。
+1. **添加账号**：打开“账号”，点击添加按钮，通过 Google 授权、刷新令牌或本机导入添加账号。命令行看板也支持授权和遮罩输入令牌。
 2. **刷新额度**：查看各账号的剩余额度和重置时间，选择准备使用的账号。
 3. **切换账号**：先保存 Antigravity 中的工作，再点击切换。切换可能关闭并重新打开客户端，完成后请在 Antigravity 中确认当前账号。
 4. **调整偏好**：在设置中选择语言、主题和快捷看板的显示方式。如果需要自动选择备用账号，可以开启智能切换；它默认关闭。
@@ -112,19 +107,18 @@ Antigravity App 已自带简体中文界面，AntiGravity Switch 不再向它注
 
 | 想做什么 | 在哪里操作 |
 | --- | --- |
-| 查看近期用量和模型费用 | 首页，选择统计范围，再切换 Token 用量或预估费用 |
-| 查看近期首字延迟和正文速度 | 首页，跨模型汇总桌面端与 CLI 最近最多 10 次有效正文回复的中位数，并注明样本数（[说明](docs/response-performance.md)） |
-| 选择首页卡片并调整顺序 | 设置 > 常规偏好 > 首页卡片，勾选显示内容、拖动调整位置，修改自动保存 |
-| 比较 5 小时和每周额度 | 账号管理，选择额度周期及列表或卡片视图 |
-| 估算额度对应的费用 | 账号管理，在设置中开启配额价值后查看已用与剩余的美金/人民币金额及等效 Token（[说明](docs/quota-valuation.md)） |
-| 修改账号备注或调整顺序 | 账号管理，编辑备注或拖动账号排序 |
-| 导出或恢复账号 | 账号管理，使用单个账号或选中账号后的末尾导出按钮，再通过添加账号导入 JSON（[说明](docs/account-scopes.md)） |
-| 重试识别账号套餐 | 账号管理 > 待识别，刷新配额以重新获取套餐信息 |
-| 配置网络代理 | 设置 > 常规偏好 > 网络代理，默认跟随系统，修改自动应用（[路由说明](docs/account-scopes.md#network-routing)） |
+| 查看近期用量和模型费用 | 总览，选择统计范围后看图表或模型明细表 |
+| 查看近期首字延迟和正文速度 | 总览，跨模型汇总桌面端与 CLI 最近最多 10 次有效正文回复的中位数，并注明样本数（[说明](docs/response-performance.md)） |
+| 比较 5 小时和每周额度 | 账号，每一行同时显示两个周期和各自的重置时间 |
+| 估算额度对应的费用 | 账号，每项额度下方显示折算的美元或人民币，悬停看明细；可在“设置 > 账号与额度”关闭（[说明](docs/quota-valuation.md)） |
+| 修改账号备注或调整顺序 | 账号，在“…”菜单中编辑备注，或拖动账号排序 |
+| 导出或恢复账号 | 账号，在“…”菜单中导出单个账号，或先勾选多个账号再导出；通过添加账号导入 JSON（[说明](docs/account-scopes.md)） |
+| 重试识别账号套餐 | 账号 > 套餐未知，刷新额度以重新获取套餐信息 |
+| 配置网络代理 | 设置 > 高级 > 网络代理，默认跟随系统，修改自动应用（[路由说明](docs/account-scopes.md#network-routing)） |
 | 不打开主窗口就查看额度和切换 | macOS 菜单栏，或 Windows/Linux 托盘看板 |
-| 选择快捷看板显示的模型系列 | 设置，选择 Gemini、Claude/GPT 或两组系列 |
-| 显示重置倒计时 | 设置，选择悬浮显示、始终显示或隐藏 |
-| 自动选择备用账号 | 设置，配置切换时机、选择顺序、额度阈值和候选账号 |
+| 选择快捷看板显示的模型系列 | 设置 > 菜单栏，选择 Gemini、Claude/GPT 或两组系列 |
+| 显示重置倒计时 | 设置 > 菜单栏，选择悬停时显示、始终显示或隐藏 |
+| 自动选择备用账号 | 设置 > 智能切换，配置切换时机、选择顺序、额度阈值和候选账号 |
 
 智能切换分为两个独立选项：**什么时候切换**（检测空闲后切换，或达到阈值后切换），以及**按什么顺序选账号**（优先顺序，或循环轮换）。候选账号可以排序。后台策略由桌面应用执行；命令行修改的是同一份策略，但不会启动后台调度程序。
 
@@ -155,7 +149,7 @@ PowerShell 中使用 `.\agy-switch.exe`。只读命令使用本机缓存，需�
 
 接口返回的 Gemini 4 Argon 周额度或 Gemini 4 Carbon 额度会独立展示，不混入普通 Gemini 共享池；是否可见取决于账号接口实际返回的数据。[数据来源与限制](docs/quota-pools.md)
 
-额度数据来自 Antigravity 的内部额度接口。Google 已表示，第三方软件使用用户凭据调用这些接口可能导致账号被停用。自 4.10.19 起，自动刷新额度默认关闭：只有手动刷新时才查询额度，添加或导入账号时也不会自动查询。低额度自动换号需要开启自动刷新才能监测额度；如需开启，可在“设置 → 配额与模型”中打开，风险自负。
+额度数据来自 Antigravity 的内部额度接口。Google 已表示，第三方软件使用用户凭据调用这些接口可能导致账号被停用。自 4.10.19 起，自动刷新额度默认关闭：只有手动刷新时才查询额度，添加或导入账号时也不会自动查询。低额度自动换号需要开启自动刷新才能监测额度；如需开启，可在“设置 → 账号与额度”中打开，风险自负。
 
 ### 费用估算
 
@@ -163,7 +157,7 @@ PowerShell 中使用 `.\agy-switch.exe`。只读命令使用本机缓存，需�
 
 ### 本地用量刷新
 
-首页在可见时每分钟扫描一次，回到窗口时立即重扫。扫描时间和最新用量记录时间分别显示：模型回复结束后，后台脚本仍可继续运行，这段时间可能没有新增 Antigravity Token。刷新会重新读取本地记录。[首页数据说明](docs/dashboard-overview.md)
+总览页在可见时每分钟扫描一次，回到窗口时立即重扫。扫描时间和最新用量记录时间分别显示：模型回复结束后，后台脚本仍可继续运行，这段时间可能没有新增 Antigravity Token。刷新会重新读取本地记录。[总览数据说明](docs/dashboard-overview.md)
 
 ### 运行中的任务
 

@@ -8,12 +8,9 @@ const source = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.ES2022 } },
 ).outputText;
 const {
-  categorizeModel,
   getCanonicalModelKey,
   getCanonicalModelDisplayName,
   getCanonicalModelSublabel,
-  findQuotaModel,
-  ensurePinnedImageSelector,
 } = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 
 test('Gemini 4 effort tiers fold into their canonical model', () => {
@@ -31,11 +28,9 @@ test('Gemini 4 effort tiers fold into their canonical model', () => {
   assert.equal(getCanonicalModelDisplayName('gemini-4-hydrogen-xhigh'), 'Gemini 4 Hydrogen');
   for (const id of ['gemini-4-neon-xhigh', 'gemini-4-neon-high', 'gemini-4-neon']) {
     assert.equal(getCanonicalModelKey(id), 'gemini-4-neon', id);
-    assert.equal(categorizeModel(id), 'gemini-pro', id);
   }
   assert.equal(getCanonicalModelDisplayName('gemini-4-neon-xhigh'), 'Gemini 4 Neon');
   assert.equal(getCanonicalModelSublabel('gemini-4-neon'), 'Shared quota pool: High / XHigh');
-  assert.equal(findQuotaModel([{ name: 'gemini-3.1-pro-high' }, { name: 'gemini-4-neon-high' }], 'gemini-pro').name, 'gemini-4-neon-high');
   assert.equal(getCanonicalModelSublabel('gemini-4-argon'), 'Shared quota pool: Low / Medium / High');
   assert.equal(getCanonicalModelSublabel('gemini-4-hydrogen'), 'Shared quota pool: Low / Medium / High / Extra');
 });
@@ -67,26 +62,4 @@ test('image variants never collapse into a chat Flash or Pro family', () => {
   for (const id of ['gemini-3.1-flash-image', 'gemini-3.1-flash-lite-image', 'gemini-3.8-flash-image', 'gemini-3-pro-image', 'gemini-2.5-flash-image']) {
     assert.equal(getCanonicalModelKey(id), 'gemini-3.1-flash-image', id);
   }
-});
-
-test('catalog categories keep Carbon, Argon, and Hydrogen in the Gemini families', () => {
-  assert.equal(categorizeModel('gemini-4-carbon-high'), 'gemini-pro');
-  assert.equal(categorizeModel('gemini-4-argon-high'), 'gemini-pro');
-  assert.equal(categorizeModel('gemini-4-hydrogen-xhigh'), 'gemini-flash');
-  assert.equal(categorizeModel('gemini-pro-orchestrator'), 'gemini-pro');
-  assert.equal(categorizeModel('gemini-pro-orchestrator-argon'), 'gemini-pro');
-  assert.equal(categorizeModel('claude-opus-5-5'), 'claude');
-});
-
-test('quota fallbacks prefer the current Gemini 4 and Claude 5.5 models', () => {
-  const models = [
-    { name: 'gemini-4-carbon-high' },
-    { name: 'gemini-4-hydrogen-medium' },
-    { name: 'claude-sonnet-5-5-high' },
-    { name: 'claude-opus-5-5' },
-  ];
-  assert.equal(findQuotaModel(models, 'gemini-pro')?.name, 'gemini-4-carbon-high');
-  assert.equal(findQuotaModel(models, 'gemini-flash')?.name, 'gemini-4-hydrogen-medium');
-  assert.equal(findQuotaModel(models, 'claude')?.name, 'claude-opus-5-5');
-  assert.deepEqual(ensurePinnedImageSelector(['gemini-4-carbon']), ['gemini-4-carbon', 'gemini-3.1-flash-image']);
 });
