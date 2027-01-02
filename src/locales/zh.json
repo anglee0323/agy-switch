@@ -256,6 +256,8 @@
       "delete_title": "删除账号",
       "batch_delete_msg": "确定要删除选中的 {{count}} 个账号吗？此操作无法撤销。",
       "delete_msg": "确定要删除这个账号吗？此操作无法撤销。",
+      "export_msg": "导出的文件以明文保存登录凭据，拿到文件的人就能使用这些账号。\n\n请不要放进同步或共享文件夹，导入完成后及时删除。",
+      "export_confirm": "选择保存位置",
       "refresh_title": "刷新额度",
       "batch_refresh_title": "刷新所选账号",
       "refresh_msg": "确定要刷新所有账号的额度吗？这可能需要一些时间。",

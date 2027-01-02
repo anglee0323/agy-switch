@@ -71,6 +71,10 @@ from importing the same token. App keyring credentials are never used as a fallb
 for an IDE database. Expired credentials or unavailable networks remain visible
 in the import results instead of being silently skipped.
 
+Exporting asks for confirmation first, because the JSON file holds refresh tokens in
+plain text. See the [security policy](../SECURITY.md) for how saved credentials are
+stored.
+
 After a partial token/JSON import, the dialog stays open for reviewing the result.
 Cancel or Confirm closes it without repeating successful imports.
 

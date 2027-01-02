@@ -31,9 +31,17 @@ test('account page switches App/CLI directly without a client selector', async (
     expect(await page.evaluate(() => (window as any).__transferCalls.some((call: any) => call.command === 'get_current_account' && call.args.targetIde === 'ide'))).toBe(false);
 });
 
-test('single and selected account exports use the local time at each save', async ({ page }) => {
+test('single and selected account exports warn first and use the local time at each save', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2026-10-11T19:05:00Z'));
+    const calls = (command: string) => page.evaluate(name => (window as any).__transferCalls.filter((call: any) => call.command === name).length, command);
+    const dialog = page.getByRole('dialog', { name: '导出账号' });
     await accountAction(page, 'primary@example.invalid', '导出账号');
+    await expect(dialog.getByText(/以明文保存登录凭据/)).toBeVisible();
+    await dialog.getByRole('button', { name: '取消', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await calls('plugin:dialog|save')).toBe(0);
+    await accountAction(page, 'primary@example.invalid', '导出账号');
+    await dialog.getByRole('button', { name: '选择保存位置', exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as any).__transferCalls.filter((call: any) => call.command === 'save_account_export').map((call: any) => call.args.accountIds.length))).toEqual([1]);
     expect(await page.evaluate(() => (window as any).__transferCalls.find((call: any) => call.command === 'plugin:dialog|save')?.args.options.defaultPath)).toBe('antigravity-accounts-2026-10-12_03-05-00.json');
     await expect(page.getByText(/已导出 1 个账号/)).toHaveCount(0);
@@ -41,6 +49,7 @@ test('single and selected account exports use the local time at each save', asyn
     await page.locator('tbody input[type="checkbox"]').nth(1).check();
     await page.clock.setFixedTime(new Date('2026-10-12T16:00:01Z'));
     await page.getByRole('button', { name: '导出', exact: true }).click();
+    await dialog.getByRole('button', { name: '选择保存位置', exact: true }).click();
     await expect.poll(() => page.evaluate(() => (window as any).__transferCalls.filter((call: any) => call.command === 'save_account_export').map((call: any) => call.args.accountIds.length))).toEqual([1, 2]);
     expect(await page.evaluate(() => (window as any).__transferCalls.filter((call: any) => call.command === 'plugin:dialog|save').at(-1)?.args.options.defaultPath)).toBe('antigravity-accounts-2026-10-13_00-00-01.json');
 });

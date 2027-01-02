@@ -256,6 +256,8 @@
       "delete_title": "Delete account",
       "batch_delete_msg": "Are you sure you want to delete the selected {{count}} accounts? This action cannot be undone.",
       "delete_msg": "Are you sure you want to delete this account? This action cannot be undone.",
+      "export_msg": "The exported file holds login credentials in plain text. Anyone who gets it can use these accounts.\n\nKeep it out of synced and shared folders, and delete it once you have imported it.",
+      "export_confirm": "Choose location",
       "refresh_title": "Refresh quotas",
       "batch_refresh_title": "Refresh selected accounts",
       "refresh_msg": "Are you sure you want to refresh quotas for all accounts? This may take some time.",
