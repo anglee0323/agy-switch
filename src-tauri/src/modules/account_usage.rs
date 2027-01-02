@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use crate::models::quota::{quota_pool, model_quota_pool, QuotaBucket, QuotaPool};
@@ -175,34 +175,49 @@ fn calibration_path() -> Option<PathBuf> {
     data_dir().map(|dir| dir.join(CALIBRATION_FILE))
 }
 
-pub fn load_spans() -> Vec<AccountUsageSpan> {
-    let Some(path) = spans_path() else { return Vec::new(); };
-    let Ok(bytes) = fs::read(path) else { return Vec::new(); };
-    serde_json::from_slice(&bytes).unwrap_or_default()
+/// Read one history file. A missing file is an empty history.
+fn read_history<T: serde::de::DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
+    match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
-pub fn save_spans(spans: &[AccountUsageSpan]) -> Result<(), String> {
-    let Some(path) = spans_path() else { return Err("无法获取数据目录".into()); };
+/// Replace one history file. An unreadable predecessor is moved aside first, so
+/// recording continues without destroying what it held.
+fn write_history<T: Serialize + serde::de::DeserializeOwned + Default>(path: Option<PathBuf>, value: &T) -> Result<(), String> {
+    let path = path.ok_or("无法获取数据目录")?;
     if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    let data = serde_json::to_vec_pretty(spans).map_err(|e| e.to_string())?;
-    fs::write(path, data).map_err(|e| e.to_string())
+    if let Err(error) = read_history::<T>(&path) {
+        let kept = path.with_extension(format!("json.corrupt-{}", Utc::now().timestamp_millis()));
+        fs::rename(&path, &kept).map_err(|e| e.to_string())?;
+        tracing::warn!("Unreadable usage history was kept as {}: {error}", kept.display());
+    }
+    let data = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
+    crate::utils::fs::write_atomic(path, &data)
+}
+
+fn load_history<T: serde::de::DeserializeOwned + Default>(path: Option<PathBuf>) -> T {
+    path.and_then(|path| read_history(&path).ok()).unwrap_or_default()
+}
+
+pub fn load_spans() -> Vec<AccountUsageSpan> {
+    load_history(spans_path())
+}
+
+pub fn save_spans(spans: &Vec<AccountUsageSpan>) -> Result<(), String> {
+    write_history(spans_path(), spans)
 }
 
 pub fn load_calibration() -> QuotaCapacityCalibrationStore {
-    let Some(path) = calibration_path() else { return QuotaCapacityCalibrationStore::default(); };
-    let Ok(bytes) = fs::read(path) else { return QuotaCapacityCalibrationStore::default(); };
-    serde_json::from_slice(&bytes).unwrap_or_default()
+    load_history(calibration_path())
 }
 
 pub fn save_calibration(store: &QuotaCapacityCalibrationStore) -> Result<(), String> {
-    let Some(path) = calibration_path() else { return Err("无法获取数据目录".into()); };
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let data = serde_json::to_vec_pretty(store).map_err(|e| e.to_string())?;
-    fs::write(path, data).map_err(|e| e.to_string())
+    write_history(calibration_path(), store)
 }
 
 fn cycle_history_path() -> Option<PathBuf> {
@@ -210,18 +225,11 @@ fn cycle_history_path() -> Option<PathBuf> {
 }
 
 pub fn load_cycle_history() -> QuotaCycleHistoryStore {
-    let Some(path) = cycle_history_path() else { return QuotaCycleHistoryStore::default(); };
-    let Ok(bytes) = fs::read(path) else { return QuotaCycleHistoryStore::default(); };
-    serde_json::from_slice(&bytes).unwrap_or_default()
+    load_history(cycle_history_path())
 }
 
 pub fn save_cycle_history(store: &QuotaCycleHistoryStore) -> Result<(), String> {
-    let Some(path) = cycle_history_path() else { return Err("无法获取数据目录".into()); };
-    if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let data = serde_json::to_vec_pretty(store).map_err(|e| e.to_string())?;
-    fs::write(path, data).map_err(|e| e.to_string())
+    write_history(cycle_history_path(), store)
 }
 
 /// 统一刷新钩子：记录每次配额刷新时的周期状态与变化（锁安全：绝不反向调用 load_account）
@@ -1563,6 +1571,24 @@ pub async fn get_quota_cycle_history(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unreadable_history_is_kept_beside_the_new_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.json");
+        assert!(read_history::<Vec<i64>>(&path).unwrap().is_empty());
+        write_history(Some(path.clone()), &vec![1_i64]).unwrap();
+        write_history(Some(path.clone()), &vec![1_i64, 2]).unwrap();
+        assert_eq!(read_history::<Vec<i64>>(&path).unwrap(), [1, 2]);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+
+        fs::write(&path, b"[1, 2, tru").unwrap();
+        write_history(Some(path.clone()), &vec![3_i64]).unwrap();
+        assert_eq!(read_history::<Vec<i64>>(&path).unwrap(), [3]);
+        let kept = fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().path())
+            .find(|p| p.to_string_lossy().contains("corrupt-")).unwrap();
+        assert_eq!(fs::read(kept).unwrap(), b"[1, 2, tru");
+    }
 
     #[test]
     fn continuous_active_account_does_not_drop_events_in_open_interval() {
