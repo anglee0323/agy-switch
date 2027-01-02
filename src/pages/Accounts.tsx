@@ -6,7 +6,7 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { format } from "date-fns";
 import AccountTable from "../components/accounts/AccountTable";
 import AddAccountDialog from "../components/accounts/AddAccountDialog";
-import QuotaCycleModal from "../components/accounts/QuotaCycleModal";
+import QuotaCycleDialog from "../components/accounts/QuotaCycleDialog";
 import ModalDialog from "../components/common/ModalDialog";
 import Pagination from "../components/common/Pagination";
 import { showToast } from "../components/common/ToastContainer";
@@ -360,7 +360,7 @@ function Accounts() {
             </label>
             <Segmented label={t("accounts.filter")} options={filters} value={filter} onChange={setFilter} />
             <div className="ml-auto flex items-center gap-2">
-              <button type="button" className="btn btn-icon" aria-label={t("accounts.cycle_history_title")} title={t("accounts.cycle_history_title")} onClick={() => setCycleHistory({})}>
+              <button type="button" className="btn btn-icon" aria-label={t("cycle_history.title")} title={t("cycle_history.title")} onClick={() => setCycleHistory({})}>
                 <Activity className="h-4 w-4" aria-hidden />
               </button>
               <button type="button" className="btn" disabled={isRefreshing || accounts.length === 0} onClick={() => setIsRefreshConfirmOpen(true)}>
@@ -478,11 +478,7 @@ function Accounts() {
         </label>
       </ModalDialog>
 
-      <QuotaCycleModal
-        isOpen={cycleHistory !== null}
-        onClose={() => setCycleHistory(null)}
-        initialAccountId={cycleHistory?.accountId}
-      />
+      {cycleHistory && <QuotaCycleDialog accountId={cycleHistory.accountId} onClose={() => setCycleHistory(null)} />}
     </div>
   );
 }

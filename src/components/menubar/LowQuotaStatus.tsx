@@ -125,7 +125,7 @@ export function MenuBarSwitchDetails({
       )}
       {!status ? (
         <button className="mb-switch-detail-link" onClick={() => void read()}>
-          {t("auto_switch.retry")}
+          {t("common.retry")}
         </button>
       ) : (
         <>
@@ -174,11 +174,7 @@ export function MenuBarSwitchDetails({
                 <div>
                   <dt>{t("auto_switch.model")}</dt>
                   <dd title={config.monitored_model}>
-                    {config.monitored_model === "all" || !config.monitored_model
-                      ? (i18n.language.startsWith("zh")
-                        ? "全部模型（最低额度）"
-                        : "All models (lowest)")
-                      : config.monitored_model}
+                    {t(`auto_switch.model_${config.monitored_model}`, { defaultValue: config.monitored_model })}
                   </dd>
                 </div>
               )}
@@ -221,7 +217,7 @@ export function MenuBarSwitchDetails({
       <button className="mb-switch-detail-link" onClick={openSettings}>
         {status?.mode === "stop" && ["clients_running", "closing_clients", "client_close_failed"].includes(status.reason || "")
           ? t("auto_switch.stop_guide")
-          : t("local_settings.title")}
+          : t("nav.settings")}
       </button>
     </section>
   );

@@ -173,6 +173,14 @@
     @apply pr-7;
   }
 
+  .field[type='number'] {
+    appearance: textfield;
+  }
+
+  .field[type='number']::-webkit-inner-spin-button {
+    display: none;
+  }
+
   .panel {
     @apply rounded-xl border border-line bg-surface;
   }

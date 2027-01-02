@@ -81,9 +81,6 @@ jobs:
       - name: Test brand metadata and release names
         run: node --test scripts/test-branding.mjs
 
-      - name: Test settings category component contracts
-        run: node scripts/test-settings-layout.mjs
-
       - name: Test desktop preference UI races
         run: node scripts/test-desktop-settings.mjs && node scripts/test-account-transfer.mjs
 

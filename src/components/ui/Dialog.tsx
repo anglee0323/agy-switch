@@ -32,6 +32,9 @@ export default function Dialog({ title, titleId, children, footer, onClose, clos
         return () => { if (opener?.isConnected) opener.focus(); };
     }, []);
 
+    // A focused button that becomes disabled drops focus to the page; take it back.
+    useEffect(() => { if (document.activeElement === document.body) panel.current?.focus(); });
+
     const onKeyDown = (event: KeyboardEvent) => {
         if (event.key === 'Escape' && onClose) { event.stopPropagation(); onClose(); return; }
         if (event.key !== 'Tab' || !panel.current) return;

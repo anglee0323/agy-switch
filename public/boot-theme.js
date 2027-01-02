@@ -18,10 +18,8 @@
 
     if (shouldBeDark) {
       document.documentElement.classList.add('dark');
-      document.documentElement.setAttribute('data-theme', 'dark');
     } else {
       document.documentElement.classList.remove('dark');
-      document.documentElement.setAttribute('data-theme', 'light');
     }
   } catch (e) {
     console.error('Failed to apply theme during boot:', e);

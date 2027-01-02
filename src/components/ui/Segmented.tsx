@@ -17,8 +17,8 @@ interface SegmentedProps<T extends string> {
 
 export const SEGMENT_TRACK = 'inline-flex max-w-full gap-0.5 overflow-x-auto rounded-lg bg-sunk p-0.5';
 export const segmentClass = (selected: boolean) => cn(
-    'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-    selected ? 'bg-surface font-semibold text-fg shadow-sm dark:bg-track' : 'text-muted hover:text-fg',
+    'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+    selected ? 'bg-surface text-fg shadow-sm dark:bg-track' : 'text-muted hover:text-fg',
 );
 
 export default function Segmented<T extends string>({ label, options, value, onChange, disabled }: SegmentedProps<T>) {
