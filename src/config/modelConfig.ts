@@ -1,7 +1,6 @@
 import { Bot, BrainCircuit, Sparkles } from 'lucide-react';
 import type { ModelQuota } from '../types/account';
 import {
-    getModelProtectionKey,
     getCanonicalModelKey,
     getCanonicalModelDisplayName,
 } from '../utils/modelCategory';
@@ -18,8 +17,6 @@ export interface ModelConfig {
     label: string;
     /** 模型简短标签 (用于列表/卡片) */
     shortLabel: string;
-    /** 保护模型的键名 */
-    protectedKey: string;
     /** 模型图标组件 */
     Icon: React.ComponentType<any>;
     /** 所属系列/分组 */
@@ -37,7 +34,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-carbon': {
         label: 'Gemini 4 Carbon',
         shortLabel: 'G4 Carbon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['carbon'],
@@ -45,7 +41,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-carbon-high': {
         label: 'Gemini 4 Carbon (High)',
         shortLabel: 'G4 Carbon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['carbon', 'high'],
@@ -53,7 +48,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-carbon-medium': {
         label: 'Gemini 4 Carbon (Medium)',
         shortLabel: 'G4 Carbon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['carbon', 'medium'],
@@ -61,7 +55,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-carbon-low': {
         label: 'Gemini 4 Carbon (Low)',
         shortLabel: 'G4 Carbon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['carbon', 'low'],
@@ -69,7 +62,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-argon': {
         label: 'Gemini 4 Argon',
         shortLabel: 'G4 Argon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['argon'],
@@ -77,7 +69,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-argon-high': {
         label: 'Gemini 4 Argon (High)',
         shortLabel: 'G4 Argon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['argon', 'high'],
@@ -85,7 +76,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-argon-medium': {
         label: 'Gemini 4 Argon (Medium)',
         shortLabel: 'G4 Argon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['argon', 'medium'],
@@ -93,7 +83,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-argon-low': {
         label: 'Gemini 4 Argon (Low)',
         shortLabel: 'G4 Argon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['argon', 'low'],
@@ -101,7 +90,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-neon': {
         label: 'Gemini 4 Neon',
         shortLabel: 'G4 Neon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['neon'],
@@ -109,7 +97,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-neon-xhigh': {
         label: 'Gemini 4 Neon (XHigh)',
         shortLabel: 'G4 Neon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['neon', 'xhigh'],
@@ -117,7 +104,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-neon-high': {
         label: 'Gemini 4 Neon (High)',
         shortLabel: 'G4 Neon',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['neon', 'high'],
@@ -125,7 +111,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-hydrogen': {
         label: 'Gemini 4 Hydrogen',
         shortLabel: 'G4 Hydrogen',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['hydrogen'],
@@ -133,7 +118,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-hydrogen-xhigh': {
         label: 'Gemini 4 Hydrogen (Extra)',
         shortLabel: 'G4 Hydrogen',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['hydrogen', 'xhigh'],
@@ -141,7 +125,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-hydrogen-high': {
         label: 'Gemini 4 Hydrogen (High)',
         shortLabel: 'G4 Hydrogen',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['hydrogen', 'high'],
@@ -149,7 +132,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-hydrogen-medium': {
         label: 'Gemini 4 Hydrogen (Medium)',
         shortLabel: 'G4 Hydrogen',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['hydrogen', 'medium'],
@@ -157,7 +139,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-4-hydrogen-low': {
         label: 'Gemini 4 Hydrogen (Low)',
         shortLabel: 'G4 Hydrogen',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['hydrogen', 'low'],
@@ -165,7 +146,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-pro-orchestrator': {
         label: 'Orchestrator (Carbon)',
         shortLabel: 'Orchestrator',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['orchestrator', 'carbon'],
@@ -173,7 +153,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-pro-orchestrator-argon': {
         label: 'Orchestrator (Argon)',
         shortLabel: 'Orchestrator',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 4',
         tags: ['orchestrator', 'argon'],
@@ -184,7 +163,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.1-pro-high': {
         label: 'Gemini 3.1 Pro High',
         shortLabel: 'G3.1 Pro',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['pro', 'high'],
@@ -193,7 +171,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3-pro-high': {
         label: 'Gemini 3.1 Pro High',
         shortLabel: 'G3.1 Pro',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['pro', 'high'],
@@ -201,7 +178,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3-flash': {
         label: 'Gemini 3 Flash',
         shortLabel: 'G3 Flash',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash'],
@@ -209,7 +185,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.1-flash-image': {
         label: 'Gemini 3.1 Flash Image',
         shortLabel: 'G3.1 Image',
-        protectedKey: 'gemini-3.1-flash-image',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['image', 'flash'],
@@ -217,7 +192,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3-pro-image': {
         label: 'Gemini 3 Image',
         shortLabel: 'G3 Image',
-        protectedKey: 'gemini-3-pro-image',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['image'],
@@ -225,7 +199,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.5-flash': {
         label: 'Gemini 3.5 Flash',
         shortLabel: 'G3.5 Flash',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash'],
@@ -233,7 +206,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.8-flash-high': {
         label: 'Gemini 3.8 Flash (High)',
         shortLabel: 'G3.8 Flash',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash', 'high'],
@@ -241,7 +213,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.8-flash-medium': {
         label: 'Gemini 3.8 Flash (Medium)',
         shortLabel: 'G3.8 Flash',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash', 'medium'],
@@ -249,7 +220,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.8-flash-low': {
         label: 'Gemini 3.8 Flash (Low)',
         shortLabel: 'G3.8 Flash',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash', 'low'],
@@ -257,7 +227,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.7-flash-high': {
         label: 'Gemini 3.7 Flash (High)',
         shortLabel: 'G3.7 Flash',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash', 'high'],
@@ -265,7 +234,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.6-flash-high': {
         label: 'Gemini 3.6 Flash (High)',
         shortLabel: 'G3.6 Flash',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash', 'high'],
@@ -273,7 +241,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.7-flash': {
         label: 'Gemini 3.7 Flash',
         shortLabel: 'G3.7 Flash',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash'],
@@ -281,7 +248,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.7-flash-tiered': {
         label: 'Gemini 3.7 Flash Tiered',
         shortLabel: 'G3.7 Tiered',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash', 'tiered'],
@@ -289,7 +255,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.1-flash-lite': {
         label: 'Gemini 3.1 Flash Lite',
         shortLabel: 'G3.1 Lite',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash', 'lite'],
@@ -297,7 +262,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.5-flash-lite': {
         label: 'Gemini 3.5 Flash Lite',
         shortLabel: 'G3.5 Lite',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash', 'lite'],
@@ -305,7 +269,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.1-pro': {
         label: 'Gemini 3.1 Pro',
         shortLabel: 'G3.1 Pro',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['pro'],
@@ -313,7 +276,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3-flash-agent': {
         label: 'Gemini 3.5 Flash (High)',
         shortLabel: 'G3.5 Flash',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['flash', 'high'],
@@ -321,7 +283,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-pro-agent': {
         label: 'Gemini 3.1 Pro (High)',
         shortLabel: 'G3.1 Pro',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['pro', 'high'],
@@ -329,7 +290,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3.1-pro-low': {
         label: 'Gemini 3.1 Pro Low',
         shortLabel: 'G3.1 Low',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['pro', 'low'],
@@ -338,7 +298,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-3-pro-low': {
         label: 'Gemini 3.1 Pro Low',
         shortLabel: 'G3.1 Low',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 3',
         tags: ['pro', 'low'],
@@ -348,7 +307,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-2.5-flash': {
         label: 'Gemini 2.5 Flash',
         shortLabel: 'G2.5 Flash',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 2.5',
         tags: ['flash'],
@@ -356,7 +314,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-2.5-flash-lite': {
         label: 'Gemini 2.5 Flash Lite',
         shortLabel: 'G2.5 Lite',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 2.5',
         tags: ['flash', 'lite'],
@@ -364,7 +321,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-2.5-flash-thinking': {
         label: 'Gemini 2.5 Flash Think',
         shortLabel: 'G2.5 Think',
-        protectedKey: 'gemini-flash',
         Icon: Gemini.Color,
         group: 'Gemini 2.5',
         tags: ['flash', 'thinking'],
@@ -372,7 +328,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gemini-2.5-pro': {
         label: 'Gemini 2.5 Pro',
         shortLabel: 'G2.5 Pro',
-        protectedKey: 'gemini-pro',
         Icon: Gemini.Color,
         group: 'Gemini 2.5',
         tags: ['pro'],
@@ -382,7 +337,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'claude-sonnet-5-5': {
         label: 'Claude Sonnet 5.5 (Thinking)',
         shortLabel: 'Claude 5.5',
-        protectedKey: 'claude',
         Icon: Claude.Color,
         group: 'Claude',
         tags: ['sonnet', 'thinking'],
@@ -390,7 +344,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'claude-opus-5-5': {
         label: 'Claude Opus 5.5 (Thinking)',
         shortLabel: 'Claude Opus 5.5',
-        protectedKey: 'claude',
         Icon: Claude.Color,
         group: 'Claude',
         tags: ['opus', 'thinking'],
@@ -398,7 +351,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'claude-sonnet-4-6': {
         label: 'Claude 4.6',
         shortLabel: 'Claude 4.6',
-        protectedKey: 'claude',
         Icon: Claude.Color,
         group: 'Claude',
         tags: ['sonnet'],
@@ -406,7 +358,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'claude-sonnet-4-6-thinking': {
         label: 'Claude 4.6 TK',
         shortLabel: 'Claude 4.6 TK',
-        protectedKey: 'claude',
         Icon: Claude.Color,
         group: 'Claude',
         tags: ['sonnet', 'thinking'],
@@ -414,7 +365,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'claude-opus-4-6': {
         label: 'Claude Opus 4.6',
         shortLabel: 'Claude Opus 4.6',
-        protectedKey: 'claude',
         Icon: Claude.Color,
         group: 'Claude',
         tags: ['opus'],
@@ -422,7 +372,6 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'claude-opus-4-6-thinking': {
         label: 'Claude Opus 4.6 TK',
         shortLabel: 'Claude Opus 4.6 TK',
-        protectedKey: 'claude',
         Icon: Claude.Color,
         group: 'Claude',
         tags: ['opus', 'thinking'],
@@ -432,23 +381,10 @@ export const MODEL_CONFIG: Record<string, ModelConfig> = {
     'gpt-oss-120b-medium': {
         label: 'GPT-OSS 120B (Medium)',
         shortLabel: 'GPT-OSS',
-        protectedKey: 'gpt-oss',
         Icon: OpenAI.Avatar,
         group: 'Other',
         tags: ['openai'],
     },
-};
-
-/**
- * 获取所有模型 ID 列表
- */
-export const getAllModelIds = (): string[] => Object.keys(MODEL_CONFIG);
-
-/**
- * 根据模型 ID 获取配置
- */
-export const getModelConfig = (modelId: string): ModelConfig | undefined => {
-    return MODEL_CONFIG[modelId.toLowerCase()];
 };
 
 /**
@@ -508,31 +444,10 @@ export function getModelSortWeight(modelId: string): number {
     return weight;
 }
 
-/**
- * 对模型列表进行排序
- * @param models 模型列表
- * @returns 排序后的模型列表
- */
-export function sortModels<T extends { id: string }>(models: T[]): T[] {
-    return [...models].sort((a, b) => {
-        const weightA = getModelSortWeight(a.id);
-        const weightB = getModelSortWeight(b.id);
-
-        // 按权重升序排序
-        if (weightA !== weightB) {
-            return weightA - weightB;
-        }
-
-        // 权重相同时，按字母顺序排序
-        return a.id.localeCompare(b.id);
-    });
-}
-
-// ── 模型分类与保护键（实现在 src/utils/modelCategory.ts，此处只 re-export）───
+// ── 模型分类（实现在 src/utils/modelCategory.ts，此处只 re-export）───
 
 export {
     categorizeModel,
-    getModelProtectionKey,
     getModelDisplayName,
     getCanonicalModelKey,
     getCanonicalModelDisplayName,
@@ -556,7 +471,6 @@ export const DEFAULT_PINNED_MODELS: string[] = [
 export interface DisplayQuotaModelItem {
     id: string;
     label: string;
-    protectedKey: string;
     Icon: any;
     data?: ModelQuota;
 }
@@ -633,7 +547,6 @@ export function getDisplayQuotaModels(
             rawModel = accountCanonMap.get('gemini-3.1-pro');
         }
         const label = getCanonicalModelDisplayName(rawModel?.name || canonKey);
-        const protectedKey = getModelProtectionKey(canonKey) || canonKey;
 
         let Icon = Gemini.Color;
         if (canonKey.includes('claude')) {
@@ -645,7 +558,6 @@ export function getDisplayQuotaModels(
         results.push({
             id: canonKey,
             label,
-            protectedKey,
             Icon,
             data: rawModel || ({ name: canonKey, percentage: 0, percentage_known: false, reset_time: '' } as ModelQuota),
         });

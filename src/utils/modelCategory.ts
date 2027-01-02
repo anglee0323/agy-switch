@@ -286,17 +286,6 @@ export function findQuotaModel<T extends { name: string }>(
     return models.find(m => categorizeModel(m.name) === category);
 }
 
-export function getModelProtectionKey(name: string): string | null {
-    switch (categorizeModel(name)) {
-        case 'gemini-flash': return 'gemini-3-flash';
-        case 'gemini-pro': return 'gemini-3-pro-high';
-        case 'gemini-flash-image': return 'gemini-3.1-flash-image';
-        case 'gemini-pro-image': return 'gemini-3-pro-image';
-        case 'claude': return 'claude';
-        default: return null;
-    }
-}
-
 /**
  * 在任意图片类别中查找第一个实际模型。
  * 用于让新旧 image selector 共享同一配额槽位。

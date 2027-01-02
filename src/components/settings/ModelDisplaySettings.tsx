@@ -54,12 +54,7 @@ function detectModelGroup(id: string): 'gemini' | 'claude' | 'other' {
     return 'other';
 }
 
-interface ModelDisplaySettingsProps {
-    onClose?: () => void;
-    embedded?: boolean;
-}
-
-export default function ModelDisplaySettings({ onClose, embedded = false }: ModelDisplaySettingsProps) {
+export default function ModelDisplaySettings() {
     const { t } = useTranslation();
     const { config, saveConfig } = useConfigStore();
     const accounts = useAccountStore(state => state.accounts);
@@ -563,19 +558,6 @@ export default function ModelDisplaySettings({ onClose, embedded = false }: Mode
                     </div>
                 )}
             </section>
-
-            {/* 完成关闭按钮 (如果不是内嵌设置页面) */}
-            {!embedded && onClose && (
-                <div className="flex justify-end pt-2">
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="px-5 py-2 rounded-xl bg-blue-600 text-white font-medium text-xs hover:bg-blue-700 active:scale-95 transition-all shadow-sm"
-                    >
-                        {t('common.confirm', '完成')}
-                    </button>
-                </div>
-            )}
         </div>
     );
 }

@@ -110,20 +110,6 @@ pub(crate) fn data_folder_names(target: Option<&str>) -> &'static [&'static str]
     }
 }
 
-/// Get Antigravity database path (cross-platform)
-#[allow(dead_code)]
-pub fn get_db_path(target_ide: Option<&str>) -> Result<PathBuf, String> {
-    let candidates = get_all_candidate_db_paths(target_ide);
-    for path in &candidates {
-        if path.exists() {
-            return Ok(path.clone());
-        }
-    }
-    candidates
-        .into_iter()
-        .next()
-        .ok_or_else(|| "Failed to locate database path".to_string())
-}
 
 /// Inject Token and Email into database
 pub fn inject_token(

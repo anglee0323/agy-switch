@@ -283,13 +283,10 @@ pub fn run() {
                 warn!("Desktop preferences could not be applied: {}", error);
                 let _ = modules::desktop::show_main(app.handle());
             }
-            modules::app_experiments::initialize();
             Ok(())
         })
         .on_window_event(modules::desktop::handle_window_event)
         .invoke_handler(tauri::generate_handler![
-            modules::app_experiments::get_app_experiments,
-            modules::app_experiments::set_app_translation,
             modules::auto_switch::get_auto_switch_config,
             modules::auto_switch::set_auto_switch_config,
             modules::auto_switch::get_auto_switch_status,
@@ -313,7 +310,6 @@ pub fn run() {
             commands::delete_accounts,
             commands::reorder_accounts,
             commands::switch_account,
-            commands::export_accounts,
             commands::save_account_export,
             commands::import_account_transfer,
             commands::get_current_account,
@@ -327,16 +323,12 @@ pub fn run() {
             commands::complete_oauth_login,
             commands::cancel_oauth_login,
             commands::submit_oauth_code,
-            commands::list_oauth_clients,
-            commands::get_active_oauth_client,
-            commands::set_active_oauth_client,
             commands::import_from_db,
             commands::import_local_accounts_report,
             commands::import_custom_db,
             commands::sync_account_from_db,
             commands::open_data_folder,
             commands::get_data_dir_path,
-            commands::show_main_window,
             modules::desktop::open_project_page,
             commands::set_window_theme,
             commands::update_account_label,

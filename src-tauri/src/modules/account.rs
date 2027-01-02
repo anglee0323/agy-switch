@@ -1410,94 +1410,13 @@ pub fn set_current_account_id_with_target(
 }
 
 /// Update account quota
-fn normalize_protected_model_id(model_name: &str) -> Option<String> {
-    let lower = model_name.to_lowercase();
-    if lower.contains("image") {
-        return Some(
-            if lower.contains("flash") {
-                "gemini-3.1-flash-image"
-            } else {
-                "gemini-3-pro-image"
-            }
-            .to_string(),
-        );
-    }
-    if lower.contains("flash") {
-        return Some("gemini-3-flash".to_string());
-    }
-    if lower.contains("pro") {
-        return Some("gemini-3-pro-high".to_string());
-    }
-    if ["claude", "opus", "sonnet", "haiku"]
-        .iter()
-        .any(|family| lower.contains(family))
-    {
-        return Some("claude".to_string());
-    }
-    None
-}
-
 pub fn update_account_quota(account_id: &str, quota: QuotaData) -> Result<(), String> {
     let _account_write = lock_account_file_updates()?;
     let mut account = load_account(account_id)?;
     account.update_quota(quota);
 
-    // --- Quota protection logic start ---
-    if let Ok(config) = crate::modules::config::load_app_config() {
-        if config.quota_protection.enabled {
-            if let Some(ref q) = account.quota {
-                let threshold = config.quota_protection.threshold_percentage as i32;
-
-                let mut group_max_percentage: HashMap<String, i32> = HashMap::new();
-
-                for model in &q.models {
-                    if let Some(std_id) = normalize_protected_model_id(&model.name) {
-                        let entry = group_max_percentage.entry(std_id).or_insert(-1);
-                        if model.percentage > *entry {
-                            *entry = model.percentage;
-                        }
-                    }
-                }
-
-                for std_id in &config.quota_protection.monitored_models {
-                    let lookup_key =
-                        normalize_protected_model_id(std_id).unwrap_or_else(|| std_id.clone());
-                    let max_pct = group_max_percentage
-                        .get(&lookup_key)
-                        .cloned()
-                        .unwrap_or(100);
-
-                    if max_pct < threshold {
-                        if !account.protected_models.contains(&lookup_key) {
-                            crate::modules::logger::log_info(&format!(
-                                "[Quota] Triggering model protection: {} (Group: {} Max: {}% < Thres: {}%)",
-                                account.email, lookup_key, max_pct, threshold
-                            ));
-                            account.protected_models.insert(lookup_key.clone());
-                        }
-                    } else {
-                        if account.protected_models.contains(&lookup_key) {
-                            crate::modules::logger::log_info(&format!(
-                                "[Quota] Model protection recovered: {} (Group: {} Max: {}% >= Thres: {}%)",
-                                account.email, lookup_key, max_pct, threshold
-                            ));
-                            account.protected_models.remove(&lookup_key);
-                        }
-                    }
-                }
-            }
-        } else {
-            // [FIX] 当配额保护在全局关闭时，清空受保护模型列表，避免遗留历史锁
-            if !account.protected_models.is_empty() {
-                crate::modules::logger::log_info(&format!(
-                    "[Quota] Quota protection disabled globally, clearing protected models for {}",
-                    account.email
-                ));
-                account.protected_models.clear();
-            }
-        }
-    }
-    // --- Quota protection logic end ---
+    // Older releases locked models here; nothing sets these markers any more.
+    account.protected_models.clear();
 
     // Save account first
     save_account(&account)?;
