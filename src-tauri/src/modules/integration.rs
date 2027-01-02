@@ -79,16 +79,7 @@ impl DesktopIntegration {
         let is_ide_mode = target_ide == Some("ide");
         let is_app_cli_mode = target_ide == Some("app");
         let is_vscode_mode = target_ide == Some("vscode");
-        let candidate_dbs = if matches!(target_ide, None | Some("all")) {
-            db::get_all_candidate_db_paths(None)
-        } else {
-            db::get_all_candidate_db_paths(target_ide)
-        };
-        let candidate_dbs: Vec<_> = candidate_dbs.into_iter().filter(|path| path.is_file()).collect();
-        if !shared_ide && (is_ide_mode || is_app_cli_mode) {
-            let other = db::get_all_candidate_db_paths(Some(if is_ide_mode { "app" } else { "ide" }));
-            reject_shared_databases(&candidate_dbs, &other)?;
-        }
+        let candidate_dbs = client_databases(target_ide, shared_ide)?;
         if (is_ide_mode || is_vscode_mode) && candidate_dbs.is_empty() {
             return Err("No initialized database found for the selected client. Open and sign in to it first, or configure its executable path in Settings.".into());
         }
@@ -100,62 +91,26 @@ impl DesktopIntegration {
         let app_running = if is_ide_mode || is_vscode_mode { false } else { process::is_antigravity_running(None) };
         let ide_running = if (is_app_cli_mode && !shared_ide) || is_vscode_mode { false } else { process::is_antigravity_running(Some("ide")) };
 
-        if is_vscode_mode {
-            // VS Code 插件模式：不退出 VS Code 宿主，直接进行凭据热更新
-        } else if is_ide_mode {
-            if ide_running {
-                process::close_antigravity(20, Some("ide"))?;
-            }
-        } else if is_app_cli_mode {
+        // VS Code keeps running: both flags are false and its credentials are replaced in place.
+        let (mut reopen_app, mut reopen_ide) = (false, false);
+        let switched = (|| {
             if app_running {
+                reopen_app = true;
                 process::close_antigravity(20, None)?;
             }
             if ide_running {
+                reopen_ide = true;
                 process::close_antigravity(20, Some("ide"))?;
             }
-        } else {
-            if app_running {
-                process::close_antigravity(20, None)?;
-            }
-            if ide_running {
-                process::close_antigravity(20, Some("ide"))?;
-            }
-        }
+            update_client_credentials(
+                || crate::modules::app_hub::close(&hubs, false).map_err(|_| "Cannot stop the Antigravity App Hub; credentials were not changed.".into()),
+                || write_client_credentials(account, target_ide, &candidate_dbs),
+                || crate::modules::app_hub::restart(&hubs),
+            )
+        })();
 
-        update_client_credentials(
-            || crate::modules::app_hub::close(&hubs, false).map_err(|_| "Cannot stop the Antigravity App Hub; credentials were not changed.".into()),
-            || {
-                #[cfg(target_os = "windows")]
-                if !is_ide_mode && !is_vscode_mode {
-                    crate::modules::app_state_recovery::recover_default()?;
-                }
-                write_client_storage(account, target_ide, &candidate_dbs, dirs::home_dir().as_deref(), || write_to_system_keyring(account, false))
-            },
-            || crate::modules::app_hub::restart(&hubs),
-        )?;
-
-        // 3. 智能联动重启：刚才开着哪个，就重新拉起哪个（VS Code 插件免重启）
-        if is_vscode_mode {
-            // 免重启宿主编辑器
-        } else if is_ide_mode {
-            if ide_running {
-                integration.start_application(Some("ide"))?;
-            }
-        } else if is_app_cli_mode {
-            if app_running {
-                integration.start_application(None)?;
-            }
-            if ide_running {
-                integration.start_application(Some("ide"))?;
-            }
-        } else {
-            if app_running {
-                integration.start_application(None)?;
-            }
-            if ide_running {
-                integration.start_application(Some("ide"))?;
-            }
-        }
+        // 3. 刚才开着哪个就重新打开哪个；切换失败时也要打开，不能把用户的客户端留在关闭状态
+        reopen_clients(switched, reopen_app, reopen_ide, |target| integration.start_application(target))?;
 
         // 4. 更新托盘
         integration.update_tray();
@@ -180,6 +135,42 @@ fn update_client_credentials(
     let written = write();
     let restarted = restart();
     written.and(restarted)
+}
+
+/// Reopen what this switch closed, also after a failure, and report the first error.
+fn reopen_clients(
+    switched: Result<(), String>,
+    app: bool,
+    ide: bool,
+    start: impl Fn(Option<&str>) -> Result<(), String>,
+) -> Result<(), String> {
+    let app = if app { start(None) } else { Ok(()) };
+    let ide = if ide { start(Some("ide")) } else { Ok(()) };
+    switched.and(app).and(ide)
+}
+
+/// Initialized databases of the selected client, including a custom
+/// `--user-data-dir`. App and IDE must not share one unless they share a sign-in.
+pub(crate) fn client_databases(target: Option<&str>, shared_ide: bool) -> Result<Vec<std::path::PathBuf>, String> {
+    let databases: Vec<_> = db::get_all_candidate_db_paths(target).into_iter().filter(|path| path.is_file()).collect();
+    if !shared_ide && matches!(target, Some("app" | "ide")) {
+        let other = db::get_all_candidate_db_paths(Some(if target == Some("ide") { "app" } else { "ide" }));
+        reject_shared_databases(&databases, &other)?;
+    }
+    Ok(databases)
+}
+
+/// The one credential write shared by manual and automatic switches.
+pub(crate) fn write_client_credentials(
+    account: &crate::models::Account,
+    target: Option<&str>,
+    databases: &[std::path::PathBuf],
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    if !matches!(target, Some("ide" | "vscode")) {
+        crate::modules::app_state_recovery::recover_default()?;
+    }
+    write_client_storage(account, target, databases, dirs::home_dir().as_deref(), || write_to_system_keyring(account, false))
 }
 
 /// Credential writes are scoped separately from process control for isolated verification.
@@ -209,8 +200,7 @@ fn write_client_storage(
     Ok(())
 }
 
-/// Manual and automatic switches must fail before reporting an incomplete write as success.
-pub(crate) fn inject_client_database(account: &crate::models::Account, path: &std::path::PathBuf) -> Result<(), String> {
+fn inject_client_database(account: &crate::models::Account, path: &std::path::PathBuf) -> Result<(), String> {
     fs::copy(path, path.with_extension("vscdb.backup"))
         .map_err(|e| format!("Cannot back up client database: {e}"))?;
     db::inject_token(path, &account.token.access_token, &account.token.refresh_token, account.token.expiry_timestamp,
@@ -529,6 +519,21 @@ mod scope_tests {
             assert_eq!(*calls.borrow(), if fail == "stop" { vec!["stop"] } else { vec!["stop", "write", "restart"] });
             if !fail.is_empty() { assert_eq!(result.unwrap_err(), format!("fixture-{fail}")); }
         }
+    }
+
+    #[test]
+    fn closed_clients_reopen_even_when_the_switch_failed() {
+        for (switched, fail) in [(Ok(()), ""), (Err("write".to_string()), ""), (Ok(()), "app"), (Err("write".to_string()), "app")] {
+            let started = std::cell::RefCell::new(vec![]);
+            let result = reopen_clients(switched.clone(), true, true, |target| {
+                started.borrow_mut().push(target.map(str::to_owned));
+                if fail == "app" && target.is_none() { Err("app".into()) } else { Ok(()) }
+            });
+            assert_eq!(*started.borrow(), vec![None, Some("ide".to_string())]);
+            let expected = switched.and(if fail == "app" { Err("app".to_string()) } else { Ok(()) });
+            assert_eq!(result, expected);
+        }
+        reopen_clients(Ok(()), false, false, |_| panic!("nothing was closed")).unwrap();
     }
 
     #[test]
