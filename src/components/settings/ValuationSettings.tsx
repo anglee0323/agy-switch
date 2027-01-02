@@ -25,7 +25,8 @@ export default function ValuationSettings() {
     const [rate, setRate] = useState<number | null>(null);
     const [refreshing, setRefreshing] = useState(false);
     const valuation = { ...DEFAULT_QUOTA_VALUATION_CONFIG, ...config?.quota_valuation };
-    const update = (patch: Partial<QuotaValuationConfig>) => save({ quota_valuation: { ...valuation, ...patch } });
+    const update = (patch: Partial<QuotaValuationConfig>) =>
+        save(({ quota_valuation }) => ({ quota_valuation: { ...DEFAULT_QUOTA_VALUATION_CONFIG, ...quota_valuation, ...patch } }));
 
     const fetchRate = () => request<{ rate: number }>('get_exchange_rate').then(snapshot => snapshot?.rate || null);
     useEffect(() => {

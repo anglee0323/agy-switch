@@ -489,7 +489,7 @@ function AddAccountDialog({ onAdd }: AddAccountDialogProps) {
             >
                 <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', status === 'loading' && 'animate-spin')} aria-hidden />
                 <div className="min-w-0 break-words">
-                    {message}
+                    <p>{message}</p>
                     {importSources.length > 0 && <>
                         <p className="mt-2">{t('accounts.add.import.failure_hint')}</p>
                         <ul className="mt-2 space-y-1 text-xs">

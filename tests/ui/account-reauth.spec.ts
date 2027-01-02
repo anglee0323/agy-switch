@@ -11,51 +11,26 @@ const UNIFIED = 'openid https://www.googleapis.com/auth/flexible-api';
 const grantedScopes = [AICODE, NO_AICODE, NO_AICODE, null];
 
 const text = {
-    zh: { badge: '需重新授权', tooltip: '该令牌缺少 aicode 权限，切换后 Antigravity 会立即登出该账号。请通过 Google 授权重新添加此账号。在此之前自动切换会跳过它。', dark: '切换到深色模式' },
-    en: { badge: 'Re-auth', tooltip: 'This token lacks the aicode permission, so Antigravity signs the account out right after a switch. Add the account again with Google authorization to fix it. Auto-switch skips it until then.', dark: 'Switch to Dark Mode' },
+    zh: { badge: '需重新授权', tooltip: '该令牌缺少 aicode 权限，切换后 Antigravity 会立即登出该账号。请通过 Google 授权重新添加此账号。在此之前自动切换会跳过它。' },
+    en: { badge: 'Sign in again', tooltip: 'This token lacks the aicode permission, so Antigravity signs the account out right after a switch. Add the account again with Google authorization to fix it. Auto-switch skips it until then.' },
 } as const;
 
-for (const language of ['zh', 'en'] as const) for (const view of ['list', 'grid'] as const) {
-    test(`accounts without aicode get a re-auth badge and filter in ${view} (${language})`, async ({ page }, info) => {
+for (const language of ['zh', 'en'] as const) for (const theme of ['light', 'dark']) {
+    test(`accounts without aicode are marked and can be filtered (${language}, ${theme})`, async ({ page }, info) => {
         const labels = text[language];
-        await page.addInitScript(setupSettingsFixture, { language, grantedScopes });
-        await page.addInitScript(mode => localStorage.setItem('accounts_view_mode', mode), view);
+        await page.addInitScript(setupSettingsFixture, { language, theme, grantedScopes });
         await page.goto('/accounts');
+        const mark = (email: string) => page.getByRole('row').filter({ hasText: email }).getByTitle(labels.tooltip, { exact: true });
 
-        const row = (email: string) => page.getByRole('row').filter({ hasText: email });
-        // The filter button carries the same tooltip; badges are the spans.
-        const badge = page.locator('span[title]').filter({ hasText: new RegExp(labels.badge, 'i') }).and(page.getByTitle(labels.tooltip, { exact: true }));
-
-        // Only the two accounts whose recorded scopes lack aicode are flagged;
+        // Only the two accounts whose recorded scopes lack aicode are marked;
         // an unchecked account (no granted_scope) is not.
-        await expect(page.getByText('backup@example.invalid')).toBeVisible();
-        const filter = page.getByRole('button').filter({ hasText: new RegExp(`${labels.badge}\\s*2`, 'i') });
-        await expect(filter).toBeVisible();
-        if (view === 'list') {
-            for (const email of ['backup@example.invalid', 'studio@example.invalid']) {
-                await expect(row(email).getByTitle(labels.tooltip, { exact: true })).toBeVisible();
-            }
-            for (const email of ['primary@example.invalid', 'personal@example.invalid']) {
-                await expect(row(email).getByTitle(labels.tooltip, { exact: true })).toHaveCount(0);
-            }
-        }
-        await expect(badge).toHaveCount(2);
-        await page.screenshot({ path: info.outputPath(`reauth-${view}-${language}-all.png`) });
+        for (const email of ['backup@example.invalid', 'studio@example.invalid']) await expect(mark(email)).toHaveText(labels.badge);
+        for (const email of ['primary@example.invalid', 'personal@example.invalid']) await expect(mark(email)).toHaveCount(0);
 
-        await filter.click();
-        await expect(page.getByText('backup@example.invalid')).toBeVisible();
-        await expect(page.getByText('studio@example.invalid')).toBeVisible();
+        await page.getByRole('button', { name: `${labels.badge} 2`, exact: true }).click();
+        await expect(page.locator('tbody tr')).toHaveCount(2);
         await expect(page.getByText('primary@example.invalid')).toHaveCount(0);
-        await expect(page.getByText('personal@example.invalid')).toHaveCount(0);
-        await page.screenshot({ path: info.outputPath(`reauth-${view}-${language}-filtered.png`) });
-
-        await page.getByTitle(labels.dark, { exact: true }).click();
-        await expect(page.locator('html')).toHaveClass(/dark/);
-        await page.evaluate(async () => {
-            await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-            await Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {})));
-        });
-        await page.screenshot({ path: info.outputPath(`reauth-${view}-${language}-filtered-dark.png`) });
+        await page.screenshot({ path: info.outputPath(`reauth-${language}-${theme}.png`) });
     });
 }
 

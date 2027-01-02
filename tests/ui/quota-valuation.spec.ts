@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test';
-import { setupSettingsFixture } from './settings-fixture';
+import { expect, test, type Page } from '@playwright/test';
+import { accountAction, setupSettingsFixture } from './settings-fixture';
 
 const fixtureAccount = {
     id: 'fixture-valuation-account',
@@ -120,156 +120,103 @@ function setupValuationFixture({ account, valuations, configOverride = {} }: any
             };
         }
         if (command === 'get_quota_cycle_history') {
-            return {
-                cycles: [
-                    {
-                        cycle_id: 'c1',
-                        account_id: 'fixture-valuation-account',
-                        pool: 'gemini',
-                        window: '5h',
-                        start_time: '2026-11-07T10:00:00Z',
-                        reset_time: '2026-11-07T15:00:00Z',
-                        first_observed_remaining: 1.0,
-                        latest_remaining: 0.75,
-                        min_remaining: 0.75,
-                        consumed_fraction: 0.25,
-                        last_delta_fraction: -0.25,
-                        sample_count: 2,
-                        status: 'active',
-                        used_usd: 1.25,
-                        estimated_total_usd: 5.0,
-                        delta_total_pct: 10.0,
-                        checkpoints: [
-                            { timestamp: 1731000000, remaining_fraction: 0.75, delta_fraction: -0.25 },
-                        ],
-                        email: 'valuation@example.invalid',
-                        subscription_tier: 'pro',
-                    },
-                ],
-                accounts_summary: [
-                    {
-                        account_id: 'fixture-valuation-account',
-                        email: 'valuation@example.invalid',
-                        total_cycles: 1,
-                        active_cycles: 1,
-                        total_consumed_usd: 1.25,
-                    },
-                ],
-                currency: 'usd',
-                usd_to_cny_rate: 7.25,
-                queried_at: Date.now(),
-            };
+            const now = Math.floor(Date.now() / 1000);
+            const record = { cycle_id: 'c1', pool: 'gemini', window: '5h', cycle_start_ts: now - 7200, reset_ts: now + 10800, status: 'active', provenance: 'observed',
+                first_observed_remaining: 1, latest_remaining: 0.75, consumed_fraction: 0.25, used_usd: 1.25, delta_total_pct: 10, checkpoints: [{ ts: now - 7200, remaining_fraction: 1 }, { ts: now - 60, remaining_fraction: 0.75 }] };
+            return { usd_to_cny_rate: 7.25, accounts: [
+                { account_id: account.id, email: account.email, subscription_tier: 'pro', records: [record,
+                    { ...record, cycle_id: 'c0', pool: 'third_party', window: 'weekly', status: 'completed', reset_ts: now - 3600, provenance: 'calibrated', used_usd: 2, checkpoints: [] }] },
+                // A free account has no 5-hour quota, so only its weekly cycle is real.
+                { account_id: 'free', email: 'free@example.invalid', subscription_tier: 'free', records: [record, { ...record, cycle_id: 'w1', window: 'weekly', used_usd: 0 }] },
+            ] };
         }
         return original(command, args);
     };
 }
 
-for (const language of ['zh', 'en']) {
-    for (const view of ['grid', 'list']) {
-        test(`account card and table render valuation second line in ${view} (${language})`, async ({ page }) => {
-            await page.addInitScript(setupSettingsFixture, { language });
-            await page.addInitScript(setupValuationFixture, {
-                account: fixtureAccount,
-                valuations: fixtureValuations,
-                configOverride: {},
-            });
-            await page.addInitScript(({ view }) => {
-                localStorage.setItem('accounts_view_mode', view);
-                localStorage.setItem('accounts_quota_window', '5h');
-            }, { view });
-
-            await page.goto('/accounts');
-
-            // 验证图 1 三段式 UI：已用指标与剩余指标
-            await expect(page.getByText('$1.25 / 250K')).toBeVisible();
-            const remText = language === 'zh' ? '剩余 $3.75 / 750K' : 'Left $3.75 / 750K';
-            await expect(page.getByText(remText)).toBeVisible();
-
-            // 验证 100% 满额的校准折算：剩余 $20.00 / 1.5M 或 Left $20.00 / 1.5M，以及校准徽标
-            const refText = language === 'zh' ? '剩余 $20.00 / 1.5M' : 'Left $20.00 / 1.5M';
-            await expect(page.getByText(refText)).toBeVisible();
-            const badgeText = language === 'zh' ? '校准' : 'Cal';
-            await expect(page.getByText(badgeText)).toBeVisible();
-        });
-    }
+async function open(page: Page, path: string, configOverride: Record<string, unknown> = {}, language = 'zh') {
+    await page.addInitScript(setupSettingsFixture, { language });
+    await page.addInitScript(setupValuationFixture, { account: fixtureAccount, valuations: fixtureValuations, configOverride });
+    await page.goto(path);
 }
 
-test('currency mode switching reflects in card display', async ({ page }) => {
-    await page.addInitScript(setupSettingsFixture, { language: 'zh' });
-    await page.addInitScript(setupValuationFixture, {
-        account: fixtureAccount,
-        valuations: fixtureValuations,
-        configOverride: { currency: 'cny' },
-    });
-    await page.addInitScript(() => {
-        localStorage.setItem('accounts_view_mode', 'grid');
-        localStorage.setItem('accounts_quota_window', '5h');
-    });
-
-    await page.goto('/accounts');
-    // 人民币模式应包含 ¥
-    await expect(page.getByText('剩余 ¥27.19 / 750K')).toBeVisible();
+for (const language of ['zh', 'en']) test(`each quota column says what the remaining quota is worth (${language})`, async ({ page }) => {
+    await open(page, '/accounts', {}, language);
+    const worth = page.locator('[data-quota-value]');
+    await expect(worth).toHaveText(language === 'zh' ? ['折算 5 小时 ≈$3.75', '折算 5 小时 ≈$20.00'] : ['Worth 5 hours ≈$3.75', 'Worth 5 hours ≈$20.00']);
+    // Where the estimate comes from stays one hover away.
+    await expect(worth.first()).toHaveAttribute('title', /\$1\.25.*250K/);
+    await expect(worth.last()).toHaveAttribute('title', language === 'zh' ? /同档位历史样本校准/ : /Calibrated Benchmark/);
 });
 
-test('display mode used_and_total shows cost and total bounds', async ({ page }) => {
-    await page.addInitScript(setupSettingsFixture, { language: 'zh' });
-    await page.addInitScript(setupValuationFixture, {
-        account: fixtureAccount,
-        valuations: fixtureValuations,
-        configOverride: { display_mode: 'used_and_total' },
-    });
-    await page.addInitScript(() => {
-        localStorage.setItem('accounts_view_mode', 'list');
-        localStorage.setItem('accounts_quota_window', '5h');
-    });
-
-    await page.goto('/accounts');
-    // used_and_total 模式：$1.25 / 250K 与 总额 $5.00 / 1M
-    await expect(page.getByText('$1.25 / 250K')).toBeVisible();
-    await expect(page.getByText('总额 $5.00 / 1M')).toBeVisible();
+test('currency and estimate mode follow the settings, and the line can be hidden', async ({ page }) => {
+    await open(page, '/accounts', { currency: 'cny', display_mode: 'used_and_total' });
+    await expect(page.locator('[data-quota-value]').first()).toHaveText('折算 5 小时 ¥9.06 / ¥36.25');
+    await page.addInitScript(setupValuationFixture, { account: fixtureAccount, valuations: fixtureValuations, configOverride: { enabled: false } });
+    await page.reload();
+    await expect(page.locator('[data-quota-line]').first()).toBeVisible();
+    await expect(page.locator('[data-quota-value]')).toHaveCount(0);
 });
 
-test('settings quota valuation controls interact correctly', async ({ page }) => {
+test('two quick changes are both saved', async ({ page }) => {
     await page.addInitScript(setupSettingsFixture, { language: 'zh' });
-    await page.addInitScript(setupValuationFixture, {
-        account: fixtureAccount,
-        valuations: fixtureValuations,
-        configOverride: {},
-    });
-
     await page.goto('/settings');
     await page.locator('#settings-tab-quota').click();
-
-    // 检查配额折算配置区
-    await expect(page.getByText('配额价值与等效 Token 换算')).toBeVisible();
-    await expect(page.getByText('计价币种')).toBeVisible();
-    await expect(page.getByText('展示模式')).toBeVisible();
-    await expect(page.getByText('100% 满额基准折算与自定义参考上限')).toBeVisible();
+    const panel = page.locator('#settings-panel-quota');
+    await page.evaluate(() => { (window as any).__settingsFixture.holdGeneralSave = true; });
+    await panel.getByRole('button', { name: '¥ CNY', exact: true }).click();
+    await panel.getByRole('button', { name: '已用和总额', exact: true }).click();
+    await page.evaluate(() => { const f = (window as any).__settingsFixture; f.holdGeneralSave = false; f.resolveGeneralSave(); });
+    await expect(panel.getByRole('button', { name: '已用和总额', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.getByRole('button', { name: '¥ CNY', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => (window as any).__settingsFixture.general().quota_valuation)).toMatchObject({ currency: 'cny', display_mode: 'used_and_total' });
 });
 
-test('quota cycle modal opens and renders cycle records correctly', async ({ page }) => {
+test('model picker offers Argon before it is reported, keeps one model and saves each choice', async ({ page }) => {
     await page.addInitScript(setupSettingsFixture, { language: 'zh' });
-    await page.addInitScript(setupValuationFixture, {
-        account: fixtureAccount,
-        valuations: fixtureValuations,
-        configOverride: {},
-    });
-    await page.addInitScript(() => {
-        localStorage.setItem('accounts_view_mode', 'list');
-        localStorage.setItem('accounts_quota_window', '5h');
-    });
+    await page.goto('/settings');
+    await page.locator('#settings-tab-quota').click();
+    await page.getByRole('button', { name: '选择…', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '显示的模型' });
+    const argon = dialog.getByRole('checkbox', { name: /^Gemini 4 Argon/ });
+    await expect(argon).not.toBeChecked();
+    await argon.click();
+    await expect(argon).toBeChecked();
+    const saved = () => page.evaluate(() => (window as any).__settingsFixture.general().pinned_quota_models.models);
+    expect(await saved()).toContain('gemini-4-argon');
+    await dialog.getByRole('button', { name: '全选', exact: true }).click();
+    await dialog.getByRole('button', { name: '取消全选', exact: true }).click();
+    await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(1);
+    await dialog.getByRole('checkbox', { checked: true }).click();
+    await expect(page.getByText('请至少保留一个模型')).toBeVisible();
+    expect(await saved()).toHaveLength(1);
+    await dialog.getByRole('button', { name: '完成', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+});
 
-    await page.goto('/accounts');
-    // 点击顶部「周期变化」按钮
-    const cycleBtn = page.getByRole('button', { name: '周期变化' });
-    await expect(cycleBtn).toBeVisible();
-    await cycleBtn.click();
+test('cycle history filters by account, quota and window, and lists its readings', async ({ page }) => {
+    await open(page, '/accounts');
+    await page.getByRole('button', { name: '额度周期记录', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '额度周期记录' });
+    const rows = dialog.locator('[data-cycle]');
+    await expect(rows).toHaveCount(3);
+    await expect(dialog).toContainText('3 个周期，进行中 2 个，用量折算 $3.25');
+    const active = dialog.locator('[data-cycle="fixture-valuation-account:gemini:c1"]');
+    await expect(active).toContainText('100% → 75%');
+    await expect(active).toContainText('+10%');
+    // An estimated total is not a measurement, so it is not compared.
+    await expect(dialog.locator('[data-cycle$=":c0"]')).toContainText('—');
+    await active.getByRole('button', { name: '采样明细' }).click();
+    await expect(dialog.getByRole('listitem')).toHaveCount(2);
+    await dialog.getByLabel('账号', { exact: true }).selectOption({ label: 'free@example.invalid' });
+    await expect(rows).toHaveCount(1);
+    await dialog.getByLabel('账号', { exact: true }).selectOption({ label: '全部账号' });
+    await dialog.getByRole('button', { name: '5 小时', exact: true }).click();
+    await expect(rows).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
 
-    // 弹窗应呈现
-    await expect(page.getByText('周期额度变化与消耗统计')).toBeVisible();
-    await expect(page.getByText('监控周期数')).toBeVisible();
-    await expect(page.getByText('累计周期消耗')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Gemini' })).toBeVisible();
-    await expect(page.getByRole('button', { name: '进行中' })).toBeVisible();
-    await expect(page.getByText('valuation@example.invalid').first()).toBeVisible();
+    // From one account the list starts filtered to it.
+    await accountAction(page, 'valuation@example.invalid', '周期变化');
+    await expect(rows).toHaveCount(2);
 });

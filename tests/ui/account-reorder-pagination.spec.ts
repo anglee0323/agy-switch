@@ -23,7 +23,6 @@ async function setup(page: Page, { failReorder = false } = {}) {
             return original(command, args);
         };
         localStorage.setItem('accounts_page_size', '3');
-        localStorage.setItem('accounts_view_mode', 'list');
     }, failReorder);
     await page.goto('/accounts');
     await expect(page.locator('tbody tr')).toHaveCount(3);
@@ -56,11 +55,11 @@ test('reordering on page 2 keeps page 1 and saves the complete order', async ({ 
 
 test('reordering a search result keeps hidden accounts in their positions', async ({ page }) => {
     await setup(page);
-    await page.getByPlaceholder('Search email...').fill('odd');
+    await page.getByLabel('Search accounts').fill('odd');
     await expect.poll(() => rows(page)).toEqual(['odd1', 'odd3', 'odd5']);
     await dragFirstRowDown(page, 'fixture-3');
     await expect.poll(() => sent(page)).toEqual([ids(0, 3, 2, 1, 4, 5)]);
-    await page.getByPlaceholder('Search email...').fill('');
+    await page.getByLabel('Search accounts').fill('');
     await expect.poll(() => rows(page)).toEqual(['even0', 'odd3', 'even2']);
 });
 

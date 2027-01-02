@@ -1,3 +1,9 @@
+/** Chooses an entry from the "more actions" menu of one account row. */
+export async function accountAction(page: import('@playwright/test').Page, email: string, action: string) {
+    await page.getByRole('row').filter({ hasText: email }).getByRole('button', { name: /更多操作|More actions/ }).click();
+    await page.getByRole('menuitem', { name: action, exact: true }).click();
+}
+
 export async function settleKeyboardDrag(page: import('@playwright/test').Page) {
     // The sensor defers its key listener; the announcement can precede attachment.
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));

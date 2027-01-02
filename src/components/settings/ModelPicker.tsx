@@ -29,11 +29,11 @@ function groupOf(id: string): typeof GROUPS[number] {
 
 interface ModelPickerProps {
     selected: string[];
-    onSave: (models: string[]) => void;
+    onChange: (change: (selected: string[]) => string[]) => void;
     onClose: () => void;
 }
 
-export default function ModelPicker({ selected, onSave, onClose }: ModelPickerProps) {
+export default function ModelPicker({ selected, onChange, onClose }: ModelPickerProps) {
     const { t } = useTranslation();
     const accounts = useAccountStore(state => state.accounts);
     const models = useMemo(() => {
@@ -45,9 +45,11 @@ export default function ModelPicker({ selected, onSave, onClose }: ModelPickerPr
     const allSelected = models.every(model => selected.includes(model.id));
 
     const toggle = (id: string) => {
-        const next = selected.includes(id) ? selected.filter(model => model !== id) : [...selected, id];
-        if (next.length) onSave(next);
-        else showToast(t('model_display.empty_tip'), 'warning');
+        if (selected.length === 1 && selected[0] === id) { showToast(t('model_display.empty_tip'), 'warning'); return; }
+        onChange(saved => {
+            const next = saved.includes(id) ? saved.filter(model => model !== id) : [...saved, id];
+            return next.length ? next : saved;
+        });
     };
 
     return (
@@ -57,8 +59,8 @@ export default function ModelPicker({ selected, onSave, onClose }: ModelPickerPr
             className="max-w-xl"
             onClose={onClose}
             footer={<>
-                <button type="button" className="btn btn-ghost mr-auto" onClick={() => onSave(DEFAULT_PINNED_MODELS)}>{t('model_display.reset_default')}</button>
-                <button type="button" className="btn" onClick={() => onSave(allSelected ? [DEFAULT_PINNED_MODELS[0]] : models.map(model => model.id))}>
+                <button type="button" className="btn btn-ghost mr-auto" onClick={() => onChange(() => DEFAULT_PINNED_MODELS)}>{t('model_display.reset_default')}</button>
+                <button type="button" className="btn" onClick={() => onChange(() => allSelected ? [DEFAULT_PINNED_MODELS[0]] : models.map(model => model.id))}>
                     {t(allSelected ? 'model_display.deselect_all' : 'model_display.select_all')}
                 </button>
                 <button type="button" className="btn btn-primary" data-autofocus onClick={onClose}>{t('common.done')}</button>

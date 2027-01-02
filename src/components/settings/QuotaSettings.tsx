@@ -3,11 +3,16 @@ import { useTranslation } from 'react-i18next';
 import { DEFAULT_PINNED_MODELS, getCanonicalModelKey } from '../../config/modelConfig';
 import { useConfigPatch } from '../../hooks/useConfigPatch';
 import { useConfigStore } from '../../stores/useConfigStore';
+import type { AppConfig } from '../../types/config';
 import { SettingPanel, SettingRow } from '../ui/SettingRow';
 import Switch from '../ui/Switch';
 import ModelPicker from './ModelPicker';
 import ValuationSettings from './ValuationSettings';
 
+const pinnedModels = (config: AppConfig | null) => {
+    const models = config?.pinned_quota_models?.models;
+    return [...new Set((models?.length ? models : DEFAULT_PINNED_MODELS).map(getCanonicalModelKey))];
+};
 const INTERVALS = { refresh: [5, 15, 30, 60], sync: [1, 5, 15, 30] };
 
 export default function QuotaSettings() {
@@ -15,8 +20,7 @@ export default function QuotaSettings() {
     const config = useConfigStore(state => state.config);
     const save = useConfigPatch();
     const [picking, setPicking] = useState(false);
-    const configured = config?.pinned_quota_models?.models;
-    const pinned = [...new Set((configured?.length ? configured : DEFAULT_PINNED_MODELS).map(getCanonicalModelKey))];
+    const pinned = pinnedModels(config);
 
     const job = (kind: 'refresh' | 'sync', minutes: number) => {
         const enabled = Boolean(config?.[`auto_${kind}`]);
@@ -57,7 +61,7 @@ export default function QuotaSettings() {
                 </SettingRow>
             </SettingPanel>
             <ValuationSettings />
-            {picking && <ModelPicker selected={pinned} onSave={models => void save({ pinned_quota_models: { models } })} onClose={() => setPicking(false)} />}
+            {picking && <ModelPicker selected={pinned} onChange={change => void save(current => ({ pinned_quota_models: { models: change(pinnedModels(current)) } }))} onClose={() => setPicking(false)} />}
         </>
     );
 }
