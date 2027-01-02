@@ -35,6 +35,24 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
 
     const { startOAuthLogin, completeOAuthLogin, cancelOAuthLogin, importFromCustomDb } = useAccountStore();
 
+    const loginRef = useRef<symbol | null>(null);
+    const submissionRef = useRef<symbol | null>(null);
+    const [remaining, setRemaining] = useState(0);
+
+    // Mirror the five-minute lifetime in oauth_server.rs for display only.
+    // The backend still validates the original redirect, state and deadline.
+    useEffect(() => {
+        if (!isOpen || !oauthUrl) return;
+        const deadline = Date.now() + 300_000;
+        setRemaining(300);
+        const timer = window.setInterval(() => {
+            const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+            setRemaining(previous => Math.min(previous, seconds));
+            if (!seconds) window.clearInterval(timer);
+        }, 1000);
+        return () => window.clearInterval(timer);
+    }, [isOpen, oauthUrl]);
+
     const oauthUrlRef = useRef(oauthUrl);
     const statusRef = useRef(status);
     const activeTabRef = useRef(activeTab);
@@ -66,8 +84,7 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
 
         const setupListener = async () => {
             unlisten = await listen('oauth-url-generated', (event) => {
-                setOauthUrl(event.payload as string);
-                // 自动复制到剪贴板? 可选，这里只设置状态让用户手动复制
+                if (isOpenRef.current && loginRef.current) setOauthUrl(event.payload as string);
             });
         };
 
@@ -90,29 +107,7 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
                 if (statusRef.current === 'loading' || statusRef.current === 'success') return;
                 if (!oauthUrlRef.current) return;
 
-                // Auto-complete: exchange code and save account (no browser open)
-                setStatus('loading');
-                setMessage(`${t('accounts.add.tabs.oauth')}...`);
-
-                try {
-                    await completeOAuthLogin();
-                    setStatus('success');
-                    setMessage(`${t('accounts.add.tabs.oauth')} ${t('common.success')}!`);
-                    closeTimerRef.current = setTimeout(() => {
-                        setIsOpen(false);
-                        resetState();
-                    }, 1500);
-                } catch (error) {
-                    setStatus('error');
-                    let errorMsg = String(error);
-                    if (errorMsg.includes('Refresh Token') || errorMsg.includes('refresh_token')) {
-                        setMessage(errorMsg);
-                    } else if (errorMsg.includes('Tauri') || errorMsg.toLowerCase().includes('environment') || errorMsg.includes('环境')) {
-                        setMessage(t('common.environment_error', { error: errorMsg }));
-                    } else {
-                        setMessage(`${t('accounts.add.tabs.oauth')} ${t('common.error')}: ${errorMsg}`);
-                    }
-                }
+                if (!submissionRef.current) await runOAuth(completeOAuthLogin);
             });
         };
 
@@ -134,10 +129,8 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
             .then((res) => {
                 const url = typeof res === 'string' ? res : res?.url;
                 if (!url || url.length === 0) return;
-                if (disposed) {
-                    cancelOAuthLogin().catch(() => { });
-                    return;
-                }
+                // A late reply must not cancel a newer dialog's prepared flow.
+                if (disposed) return;
                 setOauthUrl(url);
             })
             .catch((e) => {
@@ -161,6 +154,8 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
     }, [isOpen, activeTab]);
 
     const resetState = () => {
+        loginRef.current = null;
+        submissionRef.current = null;
         if (closeTimerRef.current !== null) clearTimeout(closeTimerRef.current);
         closeTimerRef.current = null;
         setStatus('idle');
@@ -180,18 +175,18 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
         resetState();
     };
 
-    const handleAction = async (
-        actionName: string,
-        actionFn: () => Promise<any>,
-        options?: { clearOauthUrl?: boolean }
-    ) => {
+    // Only one command may receive the queued code. A second receiver can
+    // replace the flow and discard the first command's PKCE verifier.
+    const runOAuth = async (action: () => Promise<void>) => {
+        if (loginRef.current) return;
+        const login = Symbol();
+        loginRef.current = login;
+        const actionName = t('accounts.add.tabs.oauth');
         setStatus('loading');
         setMessage(`${actionName}...`);
-        if (options?.clearOauthUrl !== false) {
-            setOauthUrl(''); // Clear previous URL
-        }
         try {
-            await actionFn();
+            await action();
+            if (loginRef.current !== login) return;
             setStatus('success');
             setMessage(`${actionName} ${t('common.success')}!`);
 
@@ -201,6 +196,7 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
                 resetState();
             }, 1500);
         } catch (error) {
+            if (loginRef.current !== login) return;
             setStatus('error');
 
             // 改进错误信息显示
@@ -216,6 +212,8 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
                 // 其他错误
                 setMessage(`${actionName} ${t('common.error')}: ${errorMsg}`);
             }
+        } finally {
+            if (loginRef.current === login) loginRef.current = null;
         }
     };
 
@@ -347,12 +345,19 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
         }
         // Default flow: opens the default browser and completes automatically.
         // (If user opened the URL manually, completion is also triggered by oauth-callback-received.)
-        handleAction(t('accounts.add.tabs.oauth'), startOAuthLogin, { clearOauthUrl: false });
+        void runOAuth(startOAuthLogin);
     };
 
     const handleCompleteOAuth = () => {
         // Manual flow: user already authorized in their preferred browser, just finish the flow.
-        handleAction(t('accounts.add.tabs.oauth'), completeOAuthLogin, { clearOauthUrl: false });
+        void runOAuth(completeOAuthLogin);
+    };
+
+    const renewOAuth = async () => {
+        if (loginRef.current || submissionRef.current) return;
+        setStatus('loading');
+        await cancelOAuthLogin();
+        if (isOpenRef.current && activeTabRef.current === 'oauth') resetState();
     };
 
     const handleCopyUrl = async () => {
@@ -366,22 +371,27 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
     };
 
     const handleManualSubmit = async () => {
-        if (!manualCode.trim()) return;
-
-        setStatus('loading');
-        setMessage(t('accounts.add.oauth.manual_submitting'));
+        if (!manualCode.trim() || submissionRef.current || status === 'success') return;
+        const submission = Symbol();
+        submissionRef.current = submission;
+        const alreadyWaiting = !!loginRef.current;
+        if (!alreadyWaiting) {
+            setStatus('loading');
+            setMessage(t('accounts.add.oauth.manual_submitting'));
+        }
 
         try {
             await invoke('submit_oauth_code', { callbackUrl: manualCode.trim() });
-
-            // 提交成功反馈
-            setStatus('success');
-            setMessage(t('accounts.add.oauth.manual_submitted'));
-
+            if (submissionRef.current !== submission) return;
             setManualCode('');
 
-            // 对齐 Web 模式下的刷新逻辑
-            if (!isTauri()) {
+            // Manual submission queues the code without a loopback event.
+            // Start OAuth and "I already authorized" already wait for it.
+            if (isTauri()) {
+                if (!alreadyWaiting) await runOAuth(completeOAuthLogin);
+            } else {
+                setStatus('success');
+                setMessage(t('accounts.add.oauth.manual_submitted'));
                 closeTimerRef.current = setTimeout(async () => {
                     await fetchAccounts();
                     setIsOpen(false);
@@ -389,8 +399,10 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
                 }, 2000);
             }
         } catch (error) {
-            let errStr = String(error);
+            if (submissionRef.current !== submission) return;
+            const errStr = String(error);
             if (errStr.includes("No active OAuth flow")) {
+                setRemaining(0);
                 setMessage(t('accounts.add.oauth.error_no_flow'));
                 setStatus('error');
             } else if (errStr.includes('oauth_invalid_callback')) {
@@ -403,6 +415,8 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
                 setMessage(`${t('common.error')}: ${errStr}`);
                 setStatus('error');
             }
+        } finally {
+            if (submissionRef.current === submission) submissionRef.current = null;
         }
     };
 
@@ -584,12 +598,21 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
                                         {oauthUrl && (
                                             <div className="space-y-2">
                                                 <div className="text-[11px] text-gray-500 dark:text-gray-400 text-left">
-                                                    {t('accounts.add.oauth.link_label')}
+                                                    {t('accounts.add.oauth.link_label')} · {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
+                                                    <button
+                                                        type="button"
+                                                        className="ml-2 underline disabled:opacity-50"
+                                                        onClick={renewOAuth}
+                                                        disabled={status === 'loading' || status === 'success'}
+                                                    >
+                                                        {t('accounts.add.oauth.renew')}
+                                                    </button>
                                                 </div>
                                                 <button
                                                     type="button"
                                                     className="w-full px-4 py-2 bg-white dark:bg-base-100 text-gray-600 dark:text-gray-300 text-sm font-medium rounded-xl border border-dashed border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-base-200 transition-all flex items-center gap-2"
                                                     onClick={handleCopyUrl}
+                                                    disabled={remaining === 0}
                                                     title={t('accounts.add.oauth.link_click_to_copy')}
                                                 >
                                                     {oauthUrlCopied ? (
@@ -635,7 +658,7 @@ function AddAccountDialog({ onAdd, showText = true }: AddAccountDialogProps) {
                                                 <button
                                                     className="px-4 py-2 bg-neutral text-white dark:bg-white dark:text-neutral text-xs font-semibold rounded-xl hover:opacity-90 active:scale-95 transition-all disabled:opacity-50 disabled:scale-100 flex items-center gap-1.5"
                                                     onClick={handleManualSubmit}
-                                                    disabled={!manualCode.trim()}
+                                                    disabled={!manualCode.trim() || status === 'success'}
                                                 >
                                                     <Link2 className="w-3.5 h-3.5" />
                                                     {t('common.submit')}
