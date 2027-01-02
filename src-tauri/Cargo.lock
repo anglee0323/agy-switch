@@ -21,7 +21,7 @@ dependencies = [
 
 [[package]]
 name = "agy-switch"
-version = "4.10.20"
+version = "4.11.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",

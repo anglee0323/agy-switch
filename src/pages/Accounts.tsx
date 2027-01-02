@@ -40,6 +40,7 @@ function Accounts() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBatchDelete, setIsBatchDelete] = useState(false);
   const [accountToDelete, setAccountToDelete] = useState<Account | null>(null);
+  const [exportIds, setExportIds] = useState<string[] | null>(null);
   const [accountToEditLabel, setAccountToEditLabel] = useState<Account | null>(null);
   const [labelDraft, setLabelDraft] = useState("");
   const [isSavingLabel, setIsSavingLabel] = useState(false);
@@ -154,7 +155,10 @@ function Accounts() {
     }
   };
 
-  const handleExport = async (ids: string[]) => {
+  const executeExport = async () => {
+    const ids = exportIds;
+    setExportIds(null);
+    if (!ids) return;
     try {
       const path = await save({ defaultPath: `antigravity-accounts-${format(new Date(), 'yyyy-MM-dd_HH-mm-ss')}.json`, filters: [{ name: 'JSON', extensions: ['json'] }], title: t('accounts.export_account') });
       if (!path) return;
@@ -342,7 +346,7 @@ function Accounts() {
             <span className="mr-auto font-semibold" role="status">{t("accounts.selected_count", { count: selectedCount })}</span>
             <button type="button" className="btn btn-ghost" onClick={() => setSelectedIds(new Set())}>{t("accounts.clear_selection")}</button>
             <button type="button" className="btn" disabled={isRefreshing} onClick={() => setIsRefreshConfirmOpen(true)}>{t(isRefreshing ? "common.refreshing" : "common.refresh")}</button>
-            <button type="button" className="btn" onClick={() => void handleExport([...selectedIds])}>{t("accounts.export")}</button>
+            <button type="button" className="btn" onClick={() => setExportIds([...selectedIds])}>{t("accounts.export")}</button>
             <button type="button" className="btn text-bad-text" onClick={handleBatchDelete}>{t("common.delete")}</button>
           </>
         ) : (
@@ -394,7 +398,7 @@ function Accounts() {
             onRefresh={id => void handleRefresh(id)}
             onEditLabel={handleEditLabel}
             onDelete={handleDelete}
-            onExport={id => void handleExport([id])}
+            onExport={id => setExportIds([id])}
             onViewCycleHistory={accountId => setCycleHistory({ accountId })}
             onReorder={ids => void reorderAccounts(ids)}
           />
@@ -436,6 +440,15 @@ function Accounts() {
         isDestructive
         onConfirm={executeDelete}
         onCancel={() => setAccountToDelete(null)}
+      />
+
+      <ModalDialog
+        isOpen={exportIds !== null}
+        title={t("accounts.export_account")}
+        message={t("accounts.dialog.export_msg")}
+        confirmText={t("accounts.dialog.export_confirm")}
+        onConfirm={() => void executeExport()}
+        onCancel={() => setExportIds(null)}
       />
 
       <ModalDialog
