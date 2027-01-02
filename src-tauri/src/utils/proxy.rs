@@ -393,18 +393,6 @@ pub(crate) fn configure_reqwest(
     Ok(builder)
 }
 
-pub(crate) fn configure_blocking(
-    mut builder: reqwest::blocking::ClientBuilder,
-) -> Result<reqwest::blocking::ClientBuilder, String> {
-    if let Some(proxies) = reqwest_proxies(&resolve()?)? {
-        builder = builder.no_proxy();
-        for proxy in proxies {
-            builder = builder.proxy(proxy);
-        }
-    }
-    Ok(builder)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

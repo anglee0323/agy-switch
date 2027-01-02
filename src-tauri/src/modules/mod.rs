@@ -8,10 +8,11 @@ pub(crate) mod app_identity;
 pub(crate) mod app_hub;
 #[cfg(target_os = "windows")]
 pub(crate) mod app_state_recovery;
-#[cfg(any(target_os = "macos", target_os = "windows", test))]
+#[cfg(any(target_os = "macos", test))]
 pub(crate) mod app_metadata_macos;
 pub mod cli_credentials;
 pub mod config;
+pub(crate) mod credential_store;
 pub mod db;
 pub mod device;
 pub mod i18n;
@@ -31,6 +32,7 @@ pub mod project_resolver;
 pub mod quota;
 pub mod quota_refresh;
 pub mod tray;
+pub(crate) mod unified_credentials;
 pub mod version;
 
 // Re-export commonly used functions to the top level of the modules namespace for easy external calling
@@ -45,9 +47,4 @@ pub mod menu_bar_projection;
 pub mod native_menu;
 pub mod auto_switch;
 pub(crate) mod agent_activity;
-pub(crate) mod app_transport;
-pub(crate) mod app_connection;
-pub mod app_experiments;
-#[cfg(any(target_os = "windows", test))]
-pub(crate) mod app_metadata_windows;
 pub mod updater;

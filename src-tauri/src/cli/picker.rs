@@ -361,33 +361,6 @@ pub(crate) fn quota_brief(quota: Option<&QuotaView>, lang: Lang) -> String {
     String::new()
 }
 
-#[allow(dead_code)]
-pub(crate) fn format_countdown_compact(reset_time_str: &str, lang: Lang) -> String {
-    if reset_time_str.is_empty() {
-        return String::new();
-    }
-    if let Ok(reset_dt) = chrono::DateTime::parse_from_rfc3339(reset_time_str) {
-        let now = chrono::Utc::now();
-        let diff = reset_dt.signed_duration_since(now.with_timezone(&reset_dt.timezone()));
-        if diff.num_seconds() <= 0 {
-            match lang {
-                Lang::Zh => "已重置".to_string(),
-                Lang::En => "Ready".to_string(),
-            }
-        } else {
-            let hours = diff.num_hours();
-            let mins = diff.num_minutes() % 60;
-            if hours > 0 {
-                format!("{}h", hours)
-            } else {
-                format!("{}m", mins.max(1))
-            }
-        }
-    } else {
-        String::new()
-    }
-}
-
 pub(crate) fn format_quota_countdown(reset_time_str: &str, lang: Lang) -> String {
     if reset_time_str.is_empty() {
         return String::new();
@@ -972,6 +945,11 @@ fn build_accounts_table_at(accounts: &[AccountView], lang: Lang, selected_idx: O
                 Lang::Zh => "\x1b[33m需验证\x1b[0m",
                 Lang::En => "\x1b[33mVerify\x1b[0m",
             }
+        } else if acc.needs_reauth {
+            match lang {
+                Lang::Zh => "\x1b[31m需重新授权\x1b[0m",
+                Lang::En => "\x1b[31mRe-auth\x1b[0m",
+            }
         } else if acc.is_current {
             match lang {
                 Lang::Zh => "\x1b[32m当前选择\x1b[0m",
@@ -1334,7 +1312,6 @@ pub fn run_interactive_dashboard(root: &Path) -> Result<(), CliError> {
                     "5. 环境状态      关联应用与本地存储状态",
                     "6. 策略与排序    智能切换设置、候选顺序与账号排序",
                     "7. 检查更新      查询最新稳定版",
-                    "8. 实验功能      Antigravity App 界面汉化",
                     "0. 退出控制台    退出当前工具",
                 ],
             ),
@@ -1348,7 +1325,6 @@ pub fn run_interactive_dashboard(root: &Path) -> Result<(), CliError> {
                     "5. Status              Inspect linked applications and storage",
                     "6. Settings & Order    Smart switching, candidates and account order",
                     "7. Check for Updates   Query the latest stable release",
-                    "8. Experimental Features   Antigravity App Chinese interface",
                     "0. Exit                Quit agy-switch",
                 ],
             ),
@@ -1364,8 +1340,7 @@ pub fn run_interactive_dashboard(root: &Path) -> Result<(), CliError> {
             Some(4) => show_system_status(&snapshot, root, lang),
             Some(5) => super::workflows::show_settings(root, lang),
             Some(6) => super::workflows::show_updates(lang),
-            Some(7) => super::workflows::show_experiments(root, lang),
-            Some(8) | None => {
+            Some(7) | None => {
                 let exit_msg = match lang {
                     Lang::Zh => "\n已退出 agy-switch 控制台。\n",
                     Lang::En => "\nExited agy-switch.\n",
@@ -1759,6 +1734,11 @@ fn show_single_account_quota(acc: &AccountView, lang: Lang) {
         match lang {
             Lang::Zh => "\x1b[33m需安全验证\x1b[0m",
             Lang::En => "\x1b[33mVerification Required\x1b[0m",
+        }
+    } else if acc.needs_reauth {
+        match lang {
+            Lang::Zh => "\x1b[31m需重新授权 (缺少 aicode 权限)\x1b[0m",
+            Lang::En => "\x1b[31mRe-authorization required (no aicode permission)\x1b[0m",
         }
     } else if acc.is_current {
         match lang {
@@ -2467,7 +2447,8 @@ fn show_add_account(_root: &Path, lang: Lang) {
                     false,
                     token_res.id_token.clone(),
                 )
-                .with_oauth_client_key(token_res.oauth_client_key.clone());
+                .with_oauth_client_key(token_res.oauth_client_key.clone())
+                .with_granted_scope(token_res.scope.clone());
 
                 let mut account = crate::modules::upsert_account(
                     user_info.email.clone(),
@@ -2548,7 +2529,8 @@ fn show_add_account(_root: &Path, lang: Lang) {
                     false,
                     token_res.id_token.clone(),
                 )
-                .with_oauth_client_key(token_res.oauth_client_key.clone());
+                .with_oauth_client_key(token_res.oauth_client_key.clone())
+                .with_granted_scope(token_res.scope.clone());
 
                 let mut account = crate::modules::upsert_account(
                     user_info.email.clone(),

@@ -10,7 +10,6 @@ import UpdateSettings from '../components/settings/UpdateSettings';
 import DesktopSettings from '../components/settings/DesktopSettings';
 import DashboardSettings from '../components/settings/DashboardSettings';
 import ModelDisplaySettings from '../components/settings/ModelDisplaySettings';
-import ExperimentalSettings from '../components/settings/ExperimentalSettings';
 import NetworkSettings from '../components/settings/NetworkSettings';
 import { AutoSwitchSettings } from '../components/autoSwitch/AutoSwitch';
 import SettingsNavigation, { SETTINGS_SECTIONS, SettingsSection } from '../components/settings/SettingsNavigation';
@@ -290,7 +289,7 @@ function Settings() {
         quota: (
             <div className="space-y-6">
                 {/* 1. 卡片与列表展示模型 */}
-                <ModelDisplaySettings embedded />
+                <ModelDisplaySettings />
 
                 {/* 2. 定时后台刷新与多端同步 */}
                 <section className="rounded-2xl border border-gray-200/80 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900/80 divide-y divide-gray-100 dark:divide-slate-800">
@@ -363,7 +362,6 @@ function Settings() {
             </div>
         ),
         autoSwitch: <AutoSwitchSettings />,
-        experimental: <ExperimentalSettings active={section === 'experimental'} />,
     };
 
     return (

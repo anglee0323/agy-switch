@@ -1,4 +1,4 @@
-import { dashboardPools, quotaPoolKind, type QuotaPoolKind, type DashboardAccount, type DashboardSnapshot, type DashboardPool } from './accountDashboard';
+import { dashboardPools, quotaPoolKind, type QuotaPoolKind, type DashboardAccount, type DashboardSnapshot } from './accountDashboard';
 import { DEFAULT_MENU_BAR_PREFERENCES, type MenuBarPreferences, type MenuBarQuotaScope } from '../types/config';
 
 export type QuotaWindow = '5h' | 'weekly';
@@ -27,21 +27,19 @@ export interface AccountQuotaView {
   carbonWeekly: FamilyQuota;
   carbonReported: boolean;
 }
-export const familyOf = (name: string): QuotaFamily | null => {
-  const kind = quotaPoolKind('', name);
-  return kind === 'argon' || kind === 'carbon' ? null : kind;
-};
 const unknown = (reason: QuotaReason): FamilyQuota => ({ remaining: null, reason, resets: [], pools: 0 });
 const validReset = (value: string, now: number) => Number.isFinite(Date.parse(value)) && Date.parse(value) > now;
 
-export function menuBarAccount(account: DashboardAccount, now: number, staleMinutes = 15): AccountQuotaView {
+export function menuBarAccount(account: DashboardAccount, now: number, staleMinutes: number | null = 15): AccountQuotaView {
   const blocked = account.validation_blocked && (!account.validation_blocked_until || account.validation_blocked_until * 1000 > now);
   const unavailable: QuotaReason | null = account.read_status !== 'loaded' ? 'unreadable'
     : account.disabled ? 'disabled' : blocked ? 'blocked' : account.quota?.is_forbidden ? 'forbidden' : null;
   const timestamp = account.quota?.last_updated;
-  const interval = Number.isFinite(staleMinutes) && staleMinutes > 0 ? staleMinutes : 15;
-  const stale = !timestamp || !Number.isFinite(timestamp) || timestamp * 1000 > now + 300_000
-    || now - timestamp * 1000 > Math.max(60_000, interval * 60_000);
+  const expireAfterMs = staleMinutes === null
+    ? null
+    : Math.max(60_000, (Number.isFinite(staleMinutes) && staleMinutes > 0 ? staleMinutes : 15) * 60_000);
+  const stale = !timestamp || !Number.isFinite(timestamp) || timestamp <= 0 || timestamp * 1000 > now + 300_000
+    || (expireAfterMs !== null && now - timestamp * 1000 > expireAfterMs);
   const blockedData = unavailable || (stale ? 'stale' : account.protected_models.length ? 'protected' : null);
   const pools = dashboardPools(account.quota).filter(pool => pool.source === 'group');
   // A bucket named as two independent families is ambiguous, even if the two
@@ -103,8 +101,4 @@ export function aggregateMenuBar(accounts: AccountQuotaView[], scope: MenuBarQuo
 export function quotaDisplay(value: number | null): string {
   if (value === null) return '—';
   return `${Math.round(value)}%`;
-}
-
-export function reportedQuotaDetails(account: DashboardAccount): DashboardPool[] {
-  return dashboardPools(account.quota);
 }

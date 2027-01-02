@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   recipe:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 15
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1

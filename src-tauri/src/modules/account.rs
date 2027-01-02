@@ -423,6 +423,31 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn granted_scope_is_saved_only_for_the_same_refresh_token() {
+        let _guard = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = TestDataDir::new();
+        std::env::set_var("ABV_DATA_DIR", dir.path());
+        create_account_file(dir.path(), "scope-acc", "scope@example.com");
+
+        save_granted_scope("scope-acc", "test_refresh_token", "openid").unwrap();
+        let saved = load_account("scope-acc").unwrap();
+        assert_eq!(saved.token.granted_scope.as_deref(), Some("openid"));
+        assert_eq!(saved.token.access_token, "test_access_token");
+
+        // Re-authorized while the lookup was running: the newer token is kept.
+        let mut reauthorized = saved;
+        reauthorized.token.refresh_token = "new_refresh_token".to_string();
+        reauthorized.token.granted_scope = None;
+        save_account(&reauthorized).unwrap();
+        save_granted_scope("scope-acc", "test_refresh_token", "openid").unwrap();
+        let saved = load_account("scope-acc").unwrap();
+        assert_eq!(saved.token.refresh_token, "new_refresh_token");
+        assert_eq!(saved.token.granted_scope, None);
+
+        std::env::remove_var("ABV_DATA_DIR");
+    }
+
+    #[test]
     fn test_load_account_with_trailing_characters() {
         let _guard = TEST_MUTEX.lock().unwrap();
         let dir = TestDataDir::new();
@@ -766,6 +791,24 @@ pub fn save_account(account: &Account) -> Result<(), String> {
     let accounts_dir = get_accounts_dir()?;
     let account_path = accounts_dir.join(format!("{}.json", account.id));
     save_account_at_path(&account_path, account)
+}
+
+/// Persist only `token.granted_scope` in the latest saved account file.
+///
+/// The scope belongs to one refresh-token grant. If the account was
+/// re-authorized while the scope lookup was running, the saved file already
+/// holds a newer token, so it is left untouched instead of being overwritten
+/// with the old token.
+fn save_granted_scope(account_id: &str, refresh_token: &str, scope: &str) -> Result<(), String> {
+    let _write = lock_account_file_updates()?;
+    let mut latest = load_account(account_id)?;
+    if latest.token.refresh_token != refresh_token
+        || latest.token.granted_scope.as_deref() == Some(scope)
+    {
+        return Ok(());
+    }
+    latest.token.granted_scope = Some(scope.to_string());
+    save_account(&latest)
 }
 
 /// List all accounts
@@ -1367,94 +1410,13 @@ pub fn set_current_account_id_with_target(
 }
 
 /// Update account quota
-fn normalize_protected_model_id(model_name: &str) -> Option<String> {
-    let lower = model_name.to_lowercase();
-    if lower.contains("image") {
-        return Some(
-            if lower.contains("flash") {
-                "gemini-3.1-flash-image"
-            } else {
-                "gemini-3-pro-image"
-            }
-            .to_string(),
-        );
-    }
-    if lower.contains("flash") {
-        return Some("gemini-3-flash".to_string());
-    }
-    if lower.contains("pro") {
-        return Some("gemini-3-pro-high".to_string());
-    }
-    if ["claude", "opus", "sonnet", "haiku"]
-        .iter()
-        .any(|family| lower.contains(family))
-    {
-        return Some("claude".to_string());
-    }
-    None
-}
-
 pub fn update_account_quota(account_id: &str, quota: QuotaData) -> Result<(), String> {
     let _account_write = lock_account_file_updates()?;
     let mut account = load_account(account_id)?;
     account.update_quota(quota);
 
-    // --- Quota protection logic start ---
-    if let Ok(config) = crate::modules::config::load_app_config() {
-        if config.quota_protection.enabled {
-            if let Some(ref q) = account.quota {
-                let threshold = config.quota_protection.threshold_percentage as i32;
-
-                let mut group_max_percentage: HashMap<String, i32> = HashMap::new();
-
-                for model in &q.models {
-                    if let Some(std_id) = normalize_protected_model_id(&model.name) {
-                        let entry = group_max_percentage.entry(std_id).or_insert(-1);
-                        if model.percentage > *entry {
-                            *entry = model.percentage;
-                        }
-                    }
-                }
-
-                for std_id in &config.quota_protection.monitored_models {
-                    let lookup_key =
-                        normalize_protected_model_id(std_id).unwrap_or_else(|| std_id.clone());
-                    let max_pct = group_max_percentage
-                        .get(&lookup_key)
-                        .cloned()
-                        .unwrap_or(100);
-
-                    if max_pct < threshold {
-                        if !account.protected_models.contains(&lookup_key) {
-                            crate::modules::logger::log_info(&format!(
-                                "[Quota] Triggering model protection: {} (Group: {} Max: {}% < Thres: {}%)",
-                                account.email, lookup_key, max_pct, threshold
-                            ));
-                            account.protected_models.insert(lookup_key.clone());
-                        }
-                    } else {
-                        if account.protected_models.contains(&lookup_key) {
-                            crate::modules::logger::log_info(&format!(
-                                "[Quota] Model protection recovered: {} (Group: {} Max: {}% >= Thres: {}%)",
-                                account.email, lookup_key, max_pct, threshold
-                            ));
-                            account.protected_models.remove(&lookup_key);
-                        }
-                    }
-                }
-            }
-        } else {
-            // [FIX] 当配额保护在全局关闭时，清空受保护模型列表，避免遗留历史锁
-            if !account.protected_models.is_empty() {
-                crate::modules::logger::log_info(&format!(
-                    "[Quota] Quota protection disabled globally, clearing protected models for {}",
-                    account.email
-                ));
-                account.protected_models.clear();
-            }
-        }
-    }
-    // --- Quota protection logic end ---
+    // Older releases locked models here; nothing sets these markers any more.
+    account.protected_models.clear();
 
     // Save account first
     save_account(&account)?;
@@ -1571,6 +1533,33 @@ pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppR
         upsert_account(account.email.clone(), name, token.clone()).map_err(AppError::Account)?;
     }
 
+    // Learn the token's scopes once for tokens obtained before scopes were
+    // recorded; refreshes keep them current afterwards.
+    if account.token.granted_scope.is_none() {
+        match oauth::fetch_token_scope(&account.token.access_token).await {
+            Ok(scope) => {
+                account.token.granted_scope = Some(scope.clone());
+                if account.token.needs_aicode_reauth() {
+                    modules::logger::log_warn(&format!(
+                        "Account {} token lacks the aicode scope; Antigravity will sign it out until it is re-authorized",
+                        account.email
+                    ));
+                }
+                if let Err(e) =
+                    save_granted_scope(&account.id, &account.token.refresh_token, &scope)
+                {
+                    modules::logger::log_warn(&format!("Failed to save token scopes: {}", e));
+                }
+            }
+            Err(e) => {
+                modules::logger::log_warn(&format!(
+                    "Could not read token scopes for {}: {}",
+                    account.email, e
+                ));
+            }
+        }
+    }
+
     // 0. Supplement display name (if missing or upper step failed)
     if account.name.is_none() || account.name.as_ref().map_or(false, |n| n.trim().is_empty()) {
         modules::logger::log_info(&format!(
@@ -1606,6 +1595,7 @@ pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppR
             &account.token.access_token,
             &account.email,
             cached_project_id,
+            account.token.oauth_client_key.as_deref(),
         )
         .await;
 
@@ -1675,6 +1665,9 @@ pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppR
                         .oauth_client_key
                         .clone()
                         .or_else(|| account.token.oauth_client_key.clone()),
+                )
+                .with_granted_scope(
+                    token_res.scope.clone().or_else(|| account.token.granted_scope.clone()),
                 );
 
                 // Re-fetch display name
@@ -1701,6 +1694,7 @@ pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppR
                         &new_token.access_token,
                         &account.email,
                         retry_cached_project_id,
+                        new_token.oauth_client_key.as_deref(),
                     )
                     .await;
 
