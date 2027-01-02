@@ -717,11 +717,18 @@ pub async fn ensure_fresh_token(
         return Ok(current_token.clone());
     }
 
-    // Need to refresh
     crate::modules::logger::log_info(&format!(
         "Token expiring soon for account {:?}, refreshing...",
         account_id
     ));
+    refresh_token(current_token, account_id).await
+}
+
+/// Exchange the refresh token now, even when the access token looks valid.
+pub async fn refresh_token(
+    current_token: &crate::models::TokenData,
+    account_id: Option<&str>,
+) -> Result<crate::models::TokenData, String> {
     let response = refresh_access_token_with_client(
         &current_token.refresh_token,
         account_id,
