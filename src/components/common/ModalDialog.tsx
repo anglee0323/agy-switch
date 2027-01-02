@@ -64,7 +64,7 @@ export default function ModalDialog({
     const showCancel = type === 'confirm' && onCancel;
 
     return createPortal(
-        <div className="modal modal-open z-[100]">
+        <div className="modal modal-open z-[180]">
             {/* Draggable Top Region */}
             <div data-tauri-drag-region className="fixed top-0 left-0 right-0 h-8 z-[110]" />
 

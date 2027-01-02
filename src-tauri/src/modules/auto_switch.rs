@@ -1,7 +1,7 @@
 //! Opt-in low-quota scheduling with live task guards before client shutdown.
 //! A process scan is a conservative observation, not an atomic global idle barrier.
 use crate::models::{Account, QuotaData};
-use crate::modules::{account, cli_credentials, db, device, integration, version};
+use crate::modules::{account, cli_credentials, integration, version};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -152,6 +152,8 @@ struct RestartPlan {
     app: bool,
     ide: bool,
     hubs: Vec<crate::modules::app_hub::Hub>,
+    /// Databases in use while the clients still ran; their arguments are gone by commit time.
+    databases: Vec<std::path::PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -717,15 +719,14 @@ fn commit_guard(
     }
 }
 
+/// Keystrokes reach the frontmost app, so send Escape only while that is VS Code.
 pub fn interrupt_vscode_agent() {
     #[cfg(all(target_os = "macos", not(test)))]
     {
         let script = r#"
             tell application "System Events"
-                if exists (processes whose name is "Code") then
-                    tell process "Code"
-                        key code 53
-                    end tell
+                if name of first process whose frontmost is true is "Code" then
+                    key code 53
                 end if
             end tell
         "#;
@@ -756,6 +757,7 @@ trait Environment: Clone + Send + Sync + 'static {
             app: matches!(target, Target::App | Target::AppCli) && self.is_client_running(None),
             ide: matches!(target, Target::App | Target::Ide) && self.is_client_running(Some("ide")),
             hubs: vec![],
+            databases: vec![],
         })
     }
     fn close_hubs(&self, _plan: &RestartPlan, _mode: Mode) -> Result<(), &'static str> { Ok(()) }
@@ -768,7 +770,7 @@ trait Environment: Clone + Send + Sync + 'static {
         account::update_account_quota(id, quota)
     }
     fn verify_source(&self, source: &Account, target: Target) -> Result<(), &'static str>;
-    fn write_credentials(&self, target: &Account, target_ide: Option<&str>) -> Result<(), String>;
+    fn write_credentials(&self, target: &Account, target_ide: Option<&str>, plan: Option<&RestartPlan>) -> Result<(), String>;
 }
 #[derive(Clone)]
 struct NativeEnvironment;
@@ -804,6 +806,8 @@ impl Environment for NativeEnvironment {
             hubs: if matches!(target, Target::App | Target::AppCli) {
                 crate::modules::app_hub::snapshot()?
             } else { vec![] },
+            databases: integration::client_databases(target.argument(), shared_ide)
+                .map_err(|_| "configuration_required")?,
         })
     }
     fn close_hubs(&self, plan: &RestartPlan, mode: Mode) -> Result<(), &'static str> {
@@ -820,69 +824,20 @@ impl Environment for NativeEnvironment {
     fn verify_source(&self, source: &Account, target: Target) -> Result<(), &'static str> {
         verify_source(source, target)
     }
-    fn write_credentials(&self, target: &Account, target_ide: Option<&str>) -> Result<(), String> {
-        let target_ide = if integration::shared_ide_scope(target_ide) { Some("app") } else { target_ide };
-        let is_ide_mode = target_ide == Some("ide");
-        let is_app_cli_mode = target_ide == Some("app");
-        let is_vscode_mode = target_ide == Some("vscode");
-        if !is_ide_mode && !is_vscode_mode {
-            #[cfg(target_os = "windows")]
-            crate::modules::app_state_recovery::recover_default()?;
-            integration::write_to_system_keyring(target, false)?;
+    fn write_credentials(&self, target: &Account, target_ide: Option<&str>, plan: Option<&RestartPlan>) -> Result<(), String> {
+        let shared_ide = integration::shared_ide_scope(target_ide);
+        let target_ide = if shared_ide { Some("app") } else { target_ide };
+        let mut databases = integration::client_databases(target_ide, shared_ide)?;
+        for path in plan.iter().flat_map(|plan| &plan.databases) {
+            if !databases.contains(path) { databases.push(path.clone()); }
         }
-
-        if !is_app_cli_mode {
-            if let Some(home) = dirs::home_dir() {
-                let gemini_dir = home.join(".gemini");
-                if gemini_dir.is_dir() {
-                    let jetski_file = gemini_dir.join("jetski-standalone-oauth-token");
-                    if let Ok(payload) = cli_credentials::payload(&target.token) {
-                        let _ = cli_credentials::write_session(&jetski_file, &payload);
-                    }
-                }
-            }
-        }
-
-        if let Ok(storage_path) = device::get_storage_path(target_ide) {
-            if let Some(ref profile) = target.device_profile {
-                let _ = device::write_profile(&storage_path, profile);
-            }
-        }
-
-        let candidate_dbs = if is_app_cli_mode {
-            let mut paths = Vec::new();
-            #[cfg(target_os = "macos")]
-            if let Some(home) = dirs::home_dir() {
-                paths.push(home.join("Library/Application Support/Antigravity/User/globalStorage/state.vscdb"));
-            }
-            #[cfg(target_os = "windows")]
-            if let Ok(appdata) = std::env::var("APPDATA") {
-                paths.push(std::path::PathBuf::from(appdata).join("Antigravity\\User\\globalStorage\\state.vscdb"));
-            }
-            #[cfg(target_os = "linux")]
-            if let Some(config_home) = crate::modules::linux_paths::config_home() {
-                paths.push(config_home.join("Antigravity/User/globalStorage/state.vscdb"));
-            }
-            paths
-        } else {
-            db::get_all_candidate_db_paths(target_ide)
-        };
-
-        for db_path in candidate_dbs {
-            if db_path.exists() {
-                // Propagate partial writes into the durable switch-failure pause.
-                // Do not restart a client or update the selected index on failure.
-                integration::inject_client_database(target, &db_path).map_err(|error| {
-                    crate::modules::logger::log_error(&format!(
-                        "[AutoSwitch] Client database write failed for {}. Credentials may be partially updated; automatic switching is paused.",
-                        db_path.display()
-                    ));
-                    error
-                })?;
-            }
-        }
-
-        Ok(())
+        // A partial write becomes the durable switch-failure pause: no client is
+        // restarted and the selected account stays unchanged.
+        integration::write_client_credentials(target, target_ide, &databases).inspect_err(|_| {
+            crate::modules::logger::log_error(
+                "[AutoSwitch] Credential write failed. Credentials may be partially updated; automatic switching is paused.",
+            );
+        })
     }
 }
 
@@ -1466,10 +1421,14 @@ impl<E: Environment> integration::SystemIntegration for AutoSwitchIntegration<E>
 
             // Client exit was already verified by commit_guard. Retain the
             // pre-close plan through the credential boundary and relaunch.
-            environment.write_credentials(&latest_target, target_ide.as_deref())?;
+            environment.write_credentials(&latest_target, target_ide.as_deref(), p.restart.as_ref())?;
             let mut restarted = false;
             let mut restart_failed = false;
             if let Some(plan) = &p.restart {
+                // Start the Hub first, as a manual switch does, so the App cannot
+                // reconnect to one that still holds the previous session.
+                restarted |= !plan.hubs.is_empty();
+                restart_failed |= environment.restart_hubs(plan).is_err();
                 if plan.app {
                     restarted = true;
                     restart_failed |= environment.start_client(None).is_err();
@@ -1478,8 +1437,6 @@ impl<E: Environment> integration::SystemIntegration for AutoSwitchIntegration<E>
                     restarted = true;
                     restart_failed |= environment.start_client(Some("ide")).is_err();
                 }
-                restarted |= !plan.hubs.is_empty();
-                restart_failed |= environment.restart_hubs(plan).is_err();
             }
 
             // 4. Update status in memory
@@ -1985,6 +1942,7 @@ mod tests {
                 hubs: if self.hub_present.load(std::sync::atomic::Ordering::SeqCst) {
                     vec![crate::modules::app_hub::fixture()]
                 } else { vec![] },
+                databases: vec![],
             })
         }
         fn close_hubs(&self, plan: &RestartPlan, _mode: Mode) -> Result<(), &'static str> {
@@ -2029,7 +1987,7 @@ mod tests {
                 Err("credentials_changed")
             }
         }
-        fn write_credentials(&self, target: &Account, _target_ide: Option<&str>) -> Result<(), String> {
+        fn write_credentials(&self, target: &Account, _target_ide: Option<&str>, _plan: Option<&RestartPlan>) -> Result<(), String> {
             // Proves production account::switch_account took the cross-process
             // lock before entering the injected native boundary.
             let root = account::get_data_dir()?;

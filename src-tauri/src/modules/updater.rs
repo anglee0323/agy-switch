@@ -226,13 +226,11 @@ mod download_tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod bundle_tests {
     use super::*;
-    #[cfg(target_os = "macos")]
     use std::path::Path;
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn app_bundle_resolution_accepts_only_bundled_layouts() {
         assert_eq!(app_bundle_of(Path::new("/Applications/AntiGravity Switch.app/Contents/MacOS/agy-switch-desktop"))

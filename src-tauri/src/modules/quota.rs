@@ -1,3 +1,4 @@
+use crate::error::AppError;
 use crate::models::QuotaData;
 use crate::modules::unified_credentials;
 use rquest;
@@ -305,6 +306,12 @@ pub async fn fetch_quota(
     fetch_quota_with_cache(access_token, email, None, oauth_client_key).await
 }
 
+/// Keep the HTTP status: the caller renews the token on 401 and falls back to
+/// cached quota on 429.
+fn api_error(status: rquest::StatusCode, body: &str) -> AppError {
+    AppError::Network(format!("API Error: {status} - {body}"), Some(status.as_u16()))
+}
+
 /// Fetch quota with cache support
 pub async fn fetch_quota_with_cache(
     access_token: &str,
@@ -312,7 +319,6 @@ pub async fn fetch_quota_with_cache(
     cached_project_id: Option<&str>,
     oauth_client_key: Option<&str>,
 ) -> crate::error::AppResult<(QuotaData, Option<String>)> {
-    use crate::error::AppError;
 
     let unified = unified_credentials::is_unified_client_key(oauth_client_key);
     let client = create_standard_client().await.map_err(crate::error::AppError::Config)?;
@@ -397,15 +403,12 @@ pub async fn fetch_quota_with_cache(
                                 ep_url, status
                             ));
                             last_error =
-                                Some(AppError::Unknown(format!("HTTP {} - {}", status, text)));
+                                Some(api_error(status, &text));
                             tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                             break; // Break the inner retry loop, continue to next endpoint
                         }
 
-                        return Err(AppError::Unknown(format!(
-                            "API Error: {} - {}",
-                            status, text
-                        )));
+                        return Err(api_error(status, &text));
                     }
 
                     if ep_idx > 0 {
@@ -758,6 +761,11 @@ fn fuse_model_quotas(models: &mut [crate::models::quota::ModelQuota], groups: &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn api_errors_keep_the_status_for_token_renewal() {
+        assert!(matches!(api_error(rquest::StatusCode::UNAUTHORIZED, "expired"), AppError::Network(text, Some(401)) if text.contains("expired")));
+    }
     #[test]
     fn effective_weekly_fusion_preserves_primary_model_observation_for_window_display() {
         let mut model = model_from_info("gemini-test".into(), serde_json::from_value(json!({

@@ -182,7 +182,7 @@ The CLI checks for updates but does not install them. [Update behavior by platfo
 
 ### Local data
 
-Accounts and preferences are stored in `~/.antigravity_tools`. Set `ABV_DATA_DIR` to use another location, and use the same value for the app and CLI. Credentials are sensitive local files. Usage is read from local Antigravity databases and archives; conversation content is not uploaded. Google authorization and quota requests, pricing synchronization and update checks use the network. The project does not operate a credential relay.
+Accounts and preferences are stored in `~/.antigravity_tools`. Set `ABV_DATA_DIR` to use another location, and use the same value for the app and CLI. Credentials are sensitive local files. Usage is read from local Antigravity databases and archives; conversation content is not uploaded. Token counts are kept for 90 days, so usage stays after a conversation is deleted. Google authorization and quota requests, pricing synchronization and update checks use the network. The project does not operate a credential relay.
 
 ## Further reading and development
 

@@ -24,11 +24,15 @@ function Navbar() {
         { path: '/settings', label: t('nav.settings'), icon: Settings, priority: 'high' },
     ];
 
+    // 「跟随系统」时按当前实际显示的颜色切换
+    const shownTheme: 'light' | 'dark' = config?.theme === 'dark'
+        || (config?.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+
     // 主题切换逻辑(带 View Transition 动画)
     const toggleTheme = async (event: React.MouseEvent<HTMLButtonElement>) => {
         if (!config) return;
 
-        const newTheme = config.theme === 'light' ? 'dark' : 'light';
+        const newTheme = shownTheme === 'light' ? 'dark' : 'light';
 
         // Use View Transition API if supported, but skip on Linux (may cause crash)
         if ('startViewTransition' in document && !isLinux()) {
@@ -117,7 +121,7 @@ function Navbar() {
                     {/* 设置按钮 - 自己处理响应式 */}
                     <div className="ml-auto shrink-0">
                         <NavSettings
-                            theme={(config?.theme as 'light' | 'dark') || 'light'}
+                            theme={shownTheme}
                             currentLanguage={config?.language?.toLowerCase().startsWith('en') ? 'en' : 'zh'}
                             onThemeToggle={toggleTheme}
                             onLanguageChange={handleLanguageChange}

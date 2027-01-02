@@ -56,7 +56,9 @@ interface LocalTokenUsageSummary {
     databases_scanned: number;
     generations_scanned: number;
     skipped_large_records: number;
+    skipped_undated_records: number;
     unreadable_databases: number;
+    unsupported_conversations: number;
     last_activity?: number;
     generated_at: number;
 }
@@ -171,12 +173,14 @@ function ModelCostDonut({
     data,
     totalCost,
     unpricedModels,
+    formatCost,
     hoveredModel,
     onHover,
 }: {
     data: ModelCostBreakdown[];
     totalCost: number;
     unpricedModels: number;
+    formatCost: (usd: number) => string;
     hoveredModel: string | null;
     onHover: (model: string | null) => void;
 }) {
@@ -249,7 +253,7 @@ function ModelCostDonut({
             </svg>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-1">
                 <span className="max-w-[70px] truncate font-mono text-xs font-bold tracking-tight text-gray-900 dark:text-base-content">
-                    {formatUsd(activeItem ? activeItem.costUsd : totalCost)}
+                    {formatCost(activeItem ? activeItem.costUsd : totalCost)}
                 </span>
                 <span className="max-w-[65px] truncate text-[9px] font-medium text-gray-400 dark:text-gray-500">
                     {activeItem ? `${activeItem.costPercent.toFixed(1)}%` : t(unpricedModels ? 'local_dashboard.priced_subtotal' : 'local_dashboard.total_cost')}
@@ -651,6 +655,13 @@ function Dashboard() {
         />),
     };
 
+    const uncountedRecords = (usage?.skipped_large_records ?? 0) + (usage?.skipped_undated_records ?? 0);
+    const usageGaps = [
+        usage?.unreadable_databases && t('local_dashboard.unreadable_databases', { count: usage.unreadable_databases }),
+        usage?.unsupported_conversations && t('local_dashboard.unsupported_conversations', { count: usage.unsupported_conversations }),
+        uncountedRecords && t('local_dashboard.uncounted_records', { count: uncountedRecords }),
+    ].filter((gap): gap is string => Boolean(gap));
+
     return (
         <div className="h-full w-full overflow-y-auto">
             <div className="mx-auto flex min-h-full max-w-7xl flex-col gap-2 p-3 lg:h-full lg:min-h-0 lg:p-4">
@@ -705,9 +716,9 @@ function Dashboard() {
                     </div>
                 )}
 
-                {!!usage?.unreadable_databases && (
-                    <div className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900/30 dark:bg-amber-900/10 dark:text-amber-300">
-                        {t('local_dashboard.unreadable_databases', { count: usage.unreadable_databases })}
+                {usageGaps.length > 0 && (
+                    <div data-usage-gaps className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900/30 dark:bg-amber-900/10 dark:text-amber-300">
+                        {usageGaps.map(gap => <p key={gap}>{gap}</p>)}
                     </div>
                 )}
 
@@ -753,7 +764,7 @@ function Dashboard() {
                                             </div>
                                             <div className="col-span-2 flex items-baseline justify-end gap-1">
                                                 <span className="text-gray-400 dark:text-gray-500">{t('local_dashboard.estimated_cost')}</span>
-                                                <span className="font-mono font-medium text-amber-600 dark:text-amber-400">{apiCost.unpricedModels && !apiCost.pricedModels ? t('local_dashboard.unpriced') : formatUsd(costForPoint(hoveredPoint))}</span>
+                                                <span className="font-mono font-medium text-amber-600 dark:text-amber-400">{apiCost.unpricedModels && !apiCost.pricedModels ? t('local_dashboard.unpriced') : formatUsd(costForPoint(hoveredPoint), currencyMode, usdToCnyRate, true)}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -838,7 +849,7 @@ function Dashboard() {
 
                         {modelViewMode === 'tokens' ? (
                             <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1 lg:min-h-0 lg:flex-1 lg:max-h-none">
-                                {modelsForRange.slice(0, 8).map((model) => {
+                                {modelsForRange.map((model) => {
                                     const width = totals.total_tokens
                                         ? Math.max((model.total_tokens / totals.total_tokens) * 100, 2)
                                         : 0;
@@ -864,6 +875,8 @@ function Dashboard() {
                                     data={modelCostList.filter((m) => m.costUsd > 0)}
                                     totalCost={apiCost.usd}
                                     unpricedModels={apiCost.unpricedModels}
+                                    // The ring has room for one currency.
+                                    formatCost={usd => formatUsd(usd, currencyMode === 'both' ? 'usd' : currencyMode, usdToCnyRate)}
                                     hoveredModel={hoveredDonutModel}
                                     onHover={setHoveredDonutModel}
                                 />
@@ -937,7 +950,7 @@ function Dashboard() {
                                             </td>
                                             <td className="px-4 py-1.5 text-right font-mono font-medium text-amber-600 dark:text-amber-400">
                                                 {model.isPriced ? (
-                                                    formatUsd(model.costUsd)
+                                                    formatUsd(model.costUsd, currencyMode, usdToCnyRate, true)
                                                 ) : (
                                                     <span className="text-gray-400 dark:text-gray-500" title={t('local_dashboard.pricing_unavailable')}>
                                                         {t('local_dashboard.unpriced')}

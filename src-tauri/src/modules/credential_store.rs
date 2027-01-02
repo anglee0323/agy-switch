@@ -107,7 +107,7 @@ mod platform {
             user_name: wide_user.as_ptr(),
         };
         unsafe {
-            let _ = CredDeleteW(wide_target.as_ptr(), CRED_TYPE_GENERIC, 0);
+            // Replaces an existing credential; the old one survives a failed write.
             if CredWriteW(&credential, 0) == 0 {
                 return Err(format!(
                     "Windows CredWriteW failed: {}",
@@ -136,16 +136,38 @@ mod platform {
 #[cfg(target_os = "macos")]
 mod platform {
     use base64::{engine::general_purpose::STANDARD, Engine as _};
-    use std::process::Command;
+    use std::io::Write;
+    use std::path::Path;
+    use std::process::{Command, Output, Stdio};
 
-    pub(super) fn read(account: &str) -> Result<String, String> {
-        let output = Command::new("security")
-            .args(["find-generic-password", "-s", "gemini", "-a", account, "-w"])
+    const SERVICE: &str = "gemini";
+    const NOT_FOUND: i32 = 44;
+    /// `security -i` splits longer input lines into separate commands.
+    const MAX_COMMAND: usize = 4096;
+
+    /// Run one `security` subcommand on an item; `None` uses the default keychain.
+    fn item(command: &str, account: &str, extra: &[&str], keychain: Option<&Path>) -> Result<Output, String> {
+        Command::new("security")
+            .args([command, "-s", SERVICE, "-a", account])
+            .args(extra)
+            .args(keychain)
             .output()
-            .map_err(|error| format!("Failed to execute security command: {error}"))?;
+            .map_err(|error| format!("Failed to execute security command: {error}"))
+    }
+
+    fn succeeded(output: &Output) -> Result<(), String> {
+        if output.status.success() {
+            return Ok(());
+        }
+        let message = String::from_utf8_lossy(&output.stderr);
+        Err(format!("macOS security command failed: {}", message.trim()))
+    }
+
+    fn read_in(account: &str, keychain: Option<&Path>) -> Result<String, String> {
+        let output = item("find-generic-password", account, &["-w"], keychain)?;
         if !output.status.success() {
             return Err(format!(
-                "No credential found in macOS Keychain: gemini:{account}"
+                "No credential found in macOS Keychain: {SERVICE}:{account}"
             ));
         }
 
@@ -161,39 +183,87 @@ mod platform {
         }
     }
 
-    pub(super) fn write(account: &str, payload: &str) -> Result<(), String> {
+    /// Update the item in place, so a failed write keeps the previous sign-in.
+    fn write_in(account: &str, payload: &str, keychain: Option<&Path>) -> Result<(), String> {
         let value = format!("go-keyring-base64:{}", STANDARD.encode(payload));
-        // `-A` lets local applications read the item without a prompt.
-        let _ = Command::new("security")
-            .args(["delete-generic-password", "-s", "gemini", "-a", account])
-            .output();
+        // A new item gets `-A` so local applications read it without a prompt.
+        // An existing one keeps its access list; changing that would prompt.
+        let exists = item("find-generic-password", account, &[], keychain)?.status.success();
+        let access: &[&str] = if exists { &["-U"] } else { &["-U", "-A"] };
 
-        let output = Command::new("security")
-            .args([
-                "add-generic-password",
-                "-s",
-                "gemini",
-                "-a",
-                account,
-                "-w",
-                &value,
-                "-A",
-            ])
-            .output()
-            .map_err(|error| format!("Failed to execute security command: {error}"))?;
-        if !output.status.success() {
-            let message = String::from_utf8_lossy(&output.stderr);
-            return Err(format!("macOS security command failed: {}", message.trim()));
+        // Arguments are visible to other processes, so pass the token on stdin.
+        let keychain_argument = keychain.map(|path| format!(" \"{}\"", path.display())).unwrap_or_default();
+        let command = format!(
+            "add-generic-password {} -s {SERVICE} -a {account} -w \"{value}\"{keychain_argument}\n",
+            access.join(" ")
+        );
+        if command.len() >= MAX_COMMAND {
+            return succeeded(&item("add-generic-password", account, &[access, &["-w", &value]].concat(), keychain)?);
         }
-        Ok(())
+        let mut child = Command::new("security")
+            .arg("-i")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|error| format!("Failed to execute security command: {error}"))?;
+        let sent = child.stdin.take().ok_or("security stdin unavailable")?.write_all(command.as_bytes());
+        let output = child
+            .wait_with_output()
+            .map_err(|error| format!("Failed to execute security command: {error}"))?;
+        sent.map_err(|error| format!("Failed to send the credential to security: {error}"))?;
+        succeeded(&output).map_err(|error| error.replace(&value, "[credential]"))
+    }
+
+    fn delete_in(account: &str, keychain: Option<&Path>) -> Result<(), String> {
+        let output = item("delete-generic-password", account, &[], keychain)?;
+        // A missing item is already the desired end state.
+        if output.status.code() == Some(NOT_FOUND) {
+            return Ok(());
+        }
+        succeeded(&output)
+    }
+
+    pub(super) fn read(account: &str) -> Result<String, String> {
+        read_in(account, None)
+    }
+
+    pub(super) fn write(account: &str, payload: &str) -> Result<(), String> {
+        write_in(account, payload, None)
     }
 
     pub(super) fn delete(account: &str) -> Result<(), String> {
-        // A missing item is already the desired end state.
-        let _ = Command::new("security")
-            .args(["delete-generic-password", "-s", "gemini", "-a", account])
-            .output();
-        Ok(())
+        delete_in(account, None)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Uses its own keychain file, which never joins the user's search list.
+        #[test]
+        fn items_are_added_updated_and_removed_in_place() {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("fixture.keychain-db");
+            let security = |args: &[&str]| {
+                assert!(Command::new("security").args(args).arg(&path).status().unwrap().success());
+            };
+            security(&["create-keychain", "-p", "fixture"]);
+            security(&["unlock-keychain", "-p", "fixture"]);
+            let keychain = Some(path.as_path());
+
+            assert!(read_in("fixture", keychain).is_err());
+            delete_in("fixture", keychain).unwrap();
+            // Short values travel on stdin, oversized ones as an argument.
+            for payload in ["{\"token\":\"first\"}".to_string(), "second".into(), "x".repeat(6000), "last".into()] {
+                write_in("fixture", &payload, keychain).unwrap();
+                assert_eq!(read_in("fixture", keychain).unwrap(), payload);
+            }
+            delete_in("fixture", keychain).unwrap();
+            assert!(read_in("fixture", keychain).is_err());
+
+            security(&["delete-keychain"]);
+        }
     }
 }
 

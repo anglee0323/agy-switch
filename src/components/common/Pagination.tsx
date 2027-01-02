@@ -37,6 +37,9 @@ function Pagination({
         pages.push(i);
     }
 
+    // The automatic size follows the window and need not be a preset.
+    const sizes = [...new Set([...pageSizeOptions, itemsPerPage])].sort((a, b) => a - b);
+
     const startIndex = (currentPage - 1) * itemsPerPage + 1;
     const endIndex = Math.min(currentPage * itemsPerPage, totalItems);
 
@@ -82,7 +85,7 @@ function Pagination({
                                 onChange={(e) => onPageSizeChange(parseInt(e.target.value))}
                                 className="px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-base-100 text-gray-900 dark:text-base-content focus:outline-none focus:ring-2 focus:ring-blue-500"
                             >
-                                {pageSizeOptions.map(size => (
+                                {sizes.map(size => (
                                     <option key={size} value={size}>{size} {t('common.items')}</option>
                                 ))}
                             </select>

@@ -30,6 +30,8 @@
     "toast_data_time": ", latest usage record {{time}}",
     "toast_scan_failed": "Couldn't read local token stats: {{message}}",
     "unreadable_databases": "{{count}} local conversation database(s) could not be read. Statistics may be incomplete.",
+    "unsupported_conversations": "Not counted: {{count}} conversation(s) from the last 30 days saved as encrypted .pb files, whose usage cannot be read.",
+    "uncounted_records": "Not counted: {{count}} generation record(s) that have no time or are too large.",
     "total_tokens": "Total tokens ({{range}})",
     "input_tokens": "Input tokens",
     "output_tokens": "Output tokens",
@@ -290,7 +292,7 @@
       "delete_msg": "Are you sure you want to delete this account? This action cannot be undone.",
       "refresh_title": "Refresh Quota",
       "batch_refresh_title": "Batch Refresh",
-      "refresh_msg": "Are you sure you want to refresh the quota for the current account?",
+      "refresh_msg": "Are you sure you want to refresh quotas for all accounts? This may take some time.",
       "batch_refresh_msg": "Are you sure you want to refresh quotas for the selected {{count}} accounts? This may take some time."
     },
     "select_account": "Select account {{email}}",

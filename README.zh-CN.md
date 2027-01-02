@@ -182,7 +182,7 @@ brew upgrade --cask anglee0323/agy-switch/agy-switch
 
 ### 本机数据
 
-账号和偏好默认保存在 `~/.antigravity_tools`。如需更换目录，可设置 `ABV_DATA_DIR`，应用和命令行应使用相同的值。凭据属于敏感本地文件。用量来自 Antigravity 本机数据库和归档，应用不会上传对话内容。Google 授权和额度查询、价格同步、更新检查需要联网；本项目不提供凭据中转服务。
+账号和偏好默认保存在 `~/.antigravity_tools`。如需更换目录，可设置 `ABV_DATA_DIR`，应用和命令行应使用相同的值。凭据属于敏感本地文件。用量来自 Antigravity 本机数据库和归档，应用不会上传对话内容。Token 数量会保留 90 天，删除对话后用量仍在。Google 授权和额度查询、价格同步、更新检查需要联网；本项目不提供凭据中转服务。
 
 ## 更多文档与开发
 

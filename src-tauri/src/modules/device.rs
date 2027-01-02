@@ -1,87 +1,11 @@
 use crate::models::DeviceProfile;
-use crate::modules::{logger, process};
+use crate::modules::logger;
 use rand::{distributions::Alphanumeric, Rng};
 use rusqlite::Connection;
 use serde_json::Value;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use uuid::Uuid;
-
-/// Find storage.json path (prefer custom/portable paths)
-pub fn get_storage_path(target_ide: Option<&str>) -> Result<PathBuf, String> {
-    // 1) --user-data-dir flag
-    if let Some(user_data_dir) = process::get_user_data_dir_from_process(target_ide) {
-        let path = user_data_dir
-            .join("User")
-            .join("globalStorage")
-            .join("storage.json");
-        if path.exists() {
-            return Ok(path);
-        }
-    }
-
-    // 2) Portable mode (based on executable data/user-data)
-    if let Some(exe_path) = process::get_antigravity_executable_path(target_ide) {
-        if let Some(parent) = exe_path.parent() {
-            let portable = parent
-                .join("data")
-                .join("user-data")
-                .join("User")
-                .join("globalStorage")
-                .join("storage.json");
-            if portable.exists() {
-                return Ok(portable);
-            }
-        }
-    }
-
-    let folder_names = super::db::data_folder_names(Some(target_ide.unwrap_or("app")));
-
-    // 3) Standard installation location
-    #[cfg(target_os = "macos")]
-    {
-        let home = dirs::home_dir().ok_or("failed_to_get_home_dir")?;
-        for folder_name in folder_names {
-            let path = home.join(format!(
-                "Library/Application Support/{}/User/globalStorage/storage.json",
-                folder_name
-            ));
-            if path.exists() {
-                return Ok(path);
-            }
-        }
-    }
-
-    #[cfg(target_os = "windows")]
-    {
-        let appdata =
-            std::env::var("APPDATA").map_err(|_| "failed_to_get_appdata_env".to_string())?;
-        for folder_name in folder_names {
-            let path = PathBuf::from(&appdata)
-                .join(folder_name)
-                .join("User\\globalStorage\\storage.json");
-            if path.exists() {
-                return Ok(path);
-            }
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        let config_home =
-            crate::modules::linux_paths::config_home().ok_or("failed_to_get_config_dir")?;
-        for folder_name in folder_names {
-            let path = config_home
-                .join(folder_name)
-                .join("User/globalStorage/storage.json");
-            if path.exists() {
-                return Ok(path);
-            }
-        }
-    }
-
-    Err("storage_json_not_found".to_string())
-}
 
 /// Write device profile to storage.json
 pub fn write_profile(storage_path: &Path, profile: &DeviceProfile) -> Result<(), String> {

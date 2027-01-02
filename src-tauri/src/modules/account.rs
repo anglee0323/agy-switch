@@ -423,26 +423,41 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn granted_scope_is_saved_only_for_the_same_refresh_token() {
+    fn network_results_merge_into_the_latest_saved_account() {
         let _guard = TEST_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
         let dir = TestDataDir::new();
         std::env::set_var("ABV_DATA_DIR", dir.path());
-        create_account_file(dir.path(), "scope-acc", "scope@example.com");
+        create_account_file(dir.path(), "merge-acc", "merge@example.com");
+        let set_scope = |account: &mut Account| account.token.granted_scope = Some("openid".into());
 
-        save_granted_scope("scope-acc", "test_refresh_token", "openid").unwrap();
-        let saved = load_account("scope-acc").unwrap();
+        // The user labels and disables the account while a request is running.
+        let mut stale = load_account("merge-acc").unwrap();
+        let mut edited = stale.clone();
+        edited.custom_label = Some("work".into());
+        edited.disabled = true;
+        save_account(&edited).unwrap();
+        update_saved_account(&mut stale, set_scope).unwrap();
+        mark_validation_blocked(&mut stale, "verify your account");
+        let saved = load_account("merge-acc").unwrap();
         assert_eq!(saved.token.granted_scope.as_deref(), Some("openid"));
-        assert_eq!(saved.token.access_token, "test_access_token");
+        assert!(saved.validation_blocked);
+        assert_eq!(saved.custom_label.as_deref(), Some("work"));
+        assert!(saved.disabled);
 
-        // Re-authorized while the lookup was running: the newer token is kept.
+        // Re-authorized while the request was running: the newer token is kept.
         let mut reauthorized = saved;
         reauthorized.token.refresh_token = "new_refresh_token".to_string();
         reauthorized.token.granted_scope = None;
         save_account(&reauthorized).unwrap();
-        save_granted_scope("scope-acc", "test_refresh_token", "openid").unwrap();
-        let saved = load_account("scope-acc").unwrap();
+        update_saved_account(&mut stale, set_scope).unwrap();
+        let saved = load_account("merge-acc").unwrap();
         assert_eq!(saved.token.refresh_token, "new_refresh_token");
         assert_eq!(saved.token.granted_scope, None);
+
+        // Deleted while the request was running: it does not come back.
+        fs::remove_file(dir.path().join("accounts/merge-acc.json")).unwrap();
+        assert!(update_saved_account(&mut stale, set_scope).is_err());
+        assert!(load_account("merge-acc").is_err());
 
         std::env::remove_var("ABV_DATA_DIR");
     }
@@ -793,22 +808,31 @@ pub fn save_account(account: &Account) -> Result<(), String> {
     save_account_at_path(&account_path, account)
 }
 
-/// Persist only `token.granted_scope` in the latest saved account file.
+/// Apply one change to `account` and to its latest saved file.
 ///
-/// The scope belongs to one refresh-token grant. If the account was
-/// re-authorized while the scope lookup was running, the saved file already
-/// holds a newer token, so it is left untouched instead of being overwritten
-/// with the old token.
-fn save_granted_scope(account_id: &str, refresh_token: &str, scope: &str) -> Result<(), String> {
+/// Callers hold a copy loaded before a network request, so saving that copy
+/// would undo anything edited meanwhile. An account that was re-authorized
+/// while the request ran keeps its newer saved state.
+fn update_saved_account(account: &mut Account, change: impl Fn(&mut Account)) -> Result<(), String> {
+    change(account);
     let _write = lock_account_file_updates()?;
-    let mut latest = load_account(account_id)?;
-    if latest.token.refresh_token != refresh_token
-        || latest.token.granted_scope.as_deref() == Some(scope)
-    {
+    let mut latest = load_account(&account.id)?;
+    if latest.token.refresh_token != account.token.refresh_token {
         return Ok(());
     }
-    latest.token.granted_scope = Some(scope.to_string());
-    save_account(&latest)
+    let renamed = account.name != latest.name;
+    change(&mut latest);
+    save_account(&latest)?;
+    if renamed {
+        let mut index = load_account_index()?;
+        if let Some(summary) = index.accounts.iter_mut().find(|s| s.id == latest.id) {
+            if summary.name != latest.name {
+                summary.name = latest.name;
+                save_account_index(&index)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// List all accounts
@@ -1248,20 +1272,13 @@ async fn ensure_enterprise_project_ready(account: &mut Account) -> Result<(), St
 }
 
 fn is_rate_limit_error(err: &crate::error::AppError) -> bool {
-    match err {
-        crate::error::AppError::Network(_, Some(status)) => *status == 429,
-        crate::error::AppError::Unknown(msg)
-        | crate::error::AppError::OAuth(msg)
-        | crate::error::AppError::Account(msg)
-        | crate::error::AppError::Config(msg) => {
-            let lower = msg.to_lowercase();
-            lower.contains("429")
-                || lower.contains("too many requests")
-                || lower.contains("resource_exhausted")
-                || lower.contains("resource has been exhausted")
-        }
-        _ => false,
+    if matches!(err, crate::error::AppError::Network(_, Some(429))) {
+        return true;
     }
+    let text = err.to_string().to_lowercase();
+    ["429", "too many requests", "resource_exhausted", "resource has been exhausted"]
+        .iter()
+        .any(|marker| text.contains(marker))
 }
 
 fn recover_cached_quota_on_rate_limit(
@@ -1349,10 +1366,11 @@ fn mark_validation_blocked(account: &mut Account, reason: &str) {
     if account.validation_blocked && account.validation_blocked_reason.as_deref() == Some(reason) {
         return;
     }
-
-    account.validation_blocked = true;
-    account.validation_blocked_reason = Some(reason.to_string());
-    if let Err(e) = save_account(account) {
+    let saved = update_saved_account(account, |account| {
+        account.validation_blocked = true;
+        account.validation_blocked_reason = Some(reason.to_string());
+    });
+    if let Err(e) = saved {
         crate::modules::logger::log_warn(&format!(
             "Failed to persist validation_blocked state for {}: {}",
             account.email, e
@@ -1364,12 +1382,13 @@ fn clear_validation_blocked(account: &mut Account) {
     if !account.validation_blocked {
         return;
     }
-
-    account.validation_blocked = false;
-    account.validation_blocked_until = None;
-    account.validation_blocked_reason = None;
-    account.validation_url = None;
-    if let Err(e) = save_account(account) {
+    let saved = update_saved_account(account, |account| {
+        account.validation_blocked = false;
+        account.validation_blocked_until = None;
+        account.validation_blocked_reason = None;
+        account.validation_url = None;
+    });
+    if let Err(e) = saved {
         crate::modules::logger::log_warn(&format!(
             "Failed to clear validation_blocked state for {}: {}",
             account.email, e
@@ -1490,65 +1509,95 @@ fn cached_project_id_for_quota(account: &Account) -> Option<&str> {
     account.token.project_id.as_deref().map(str::trim).filter(|id| !id.is_empty())
 }
 
-/// Quota query with retry (moved from commands to modules for reuse)
-pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppResult<QuotaData> {
+const INVALID_GRANT: &str = "invalid_grant";
+
+/// Renew the access token when it is due, or always with `force`, and save it.
+async fn renew_token(account: &mut Account, force: bool) -> crate::error::AppResult<()> {
     use crate::error::AppError;
     use crate::modules::oauth;
 
-    // 1. Time-based check - ensure Token is valid first
-    let token = match oauth::ensure_fresh_token(&account.token, Some(&account.id)).await {
-        Ok(t) => t,
+    let renewed = if force {
+        oauth::refresh_token(&account.token, Some(&account.id)).await
+    } else {
+        oauth::ensure_fresh_token(&account.token, Some(&account.id)).await
+    };
+    match renewed {
+        Ok(token) if token.access_token == account.token.access_token => Ok(()),
+        Ok(token) => {
+            modules::logger::log_info(&format!("Token renewed: {}", account.email));
+            update_saved_account(account, |account| {
+                account.token = token.clone();
+                // Only an account this refresh disabled comes back by itself.
+                if account.disabled_reason.as_deref().is_some_and(|r| r.starts_with(INVALID_GRANT)) {
+                    account.disabled = false;
+                    account.disabled_at = None;
+                    account.disabled_reason = None;
+                }
+            })
+            .map_err(AppError::Account)
+        }
         Err(e) => {
-            if e.contains("invalid_grant") {
+            if e.contains(INVALID_GRANT) {
                 modules::logger::log_error(&format!(
                     "Disabling account {} due to invalid_grant during token refresh (quota check)",
                     account.email
                 ));
-                account.disabled = true;
-                account.disabled_at = Some(chrono::Utc::now().timestamp());
-                account.disabled_reason = Some(format!("invalid_grant: {}", e));
-                let _ = save_account(account);
+                let now = chrono::Utc::now().timestamp();
+                let saved = update_saved_account(account, |account| {
+                    account.disabled = true;
+                    account.disabled_at = Some(now);
+                    account.disabled_reason = Some(format!("{INVALID_GRANT}: {e}"));
+                });
+                if let Err(error) = saved {
+                    modules::logger::log_warn(&format!("Failed to save disabled state: {}", error));
+                }
             }
-            return Err(AppError::OAuth(e));
+            Err(AppError::OAuth(e))
         }
-    };
-
-    if token.access_token != account.token.access_token {
-        modules::logger::log_info(&format!("Time-based Token refresh: {}", account.email));
-        account.token = token.clone();
-
-        // Get display name (incidental to Token refresh)
-        let name = if account.name.is_none()
-            || account.name.as_ref().map_or(false, |n| n.trim().is_empty())
-        {
-            match oauth::get_user_info(&token.access_token).await {
-                Ok(user_info) => user_info.get_display_name(),
-                Err(_) => None,
-            }
-        } else {
-            account.name.clone()
-        };
-
-        account.name = name.clone();
-        upsert_account(account.email.clone(), name, token.clone()).map_err(AppError::Account)?;
     }
+}
+
+/// Query quota and tier once, and remember a newly resolved project.
+async fn query_quota(account: &mut Account) -> crate::error::AppResult<QuotaData> {
+    let (quota, project_id) = modules::fetch_quota_with_cache(
+        &account.token.access_token,
+        &account.email,
+        cached_project_id_for_quota(account),
+        account.token.oauth_client_key.as_deref(),
+    )
+    .await?;
+    if project_id.is_some() && project_id != account.token.project_id {
+        let saved = update_saved_account(account, |account| account.token.project_id = project_id.clone());
+        if let Err(e) = saved {
+            modules::logger::log_warn(&format!("Failed to sync project_id: {}", e));
+        }
+    }
+    Ok(quota)
+}
+
+/// Query an account's quota, renewing its token first and once more after a 401.
+pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppResult<QuotaData> {
+    use crate::error::AppError;
+    use crate::modules::oauth;
+
+    renew_token(account, false).await?;
 
     // Learn the token's scopes once for tokens obtained before scopes were
     // recorded; refreshes keep them current afterwards.
     if account.token.granted_scope.is_none() {
         match oauth::fetch_token_scope(&account.token.access_token).await {
             Ok(scope) => {
-                account.token.granted_scope = Some(scope.clone());
+                let saved = update_saved_account(account, |account| {
+                    account.token.granted_scope = Some(scope.clone());
+                });
+                if let Err(e) = saved {
+                    modules::logger::log_warn(&format!("Failed to save token scopes: {}", e));
+                }
                 if account.token.needs_aicode_reauth() {
                     modules::logger::log_warn(&format!(
                         "Account {} token lacks the aicode scope; Antigravity will sign it out until it is re-authorized",
                         account.email
                     ));
-                }
-                if let Err(e) =
-                    save_granted_scope(&account.id, &account.token.refresh_token, &scope)
-                {
-                    modules::logger::log_warn(&format!("Failed to save token scopes: {}", e));
                 }
             }
             Err(e) => {
@@ -1560,199 +1609,29 @@ pub async fn fetch_quota_with_retry(account: &mut Account) -> crate::error::AppR
         }
     }
 
-    // 0. Supplement display name (if missing or upper step failed)
-    if account.name.is_none() || account.name.as_ref().map_or(false, |n| n.trim().is_empty()) {
-        modules::logger::log_info(&format!(
-            "Account {} missing display name, attempting to fetch...",
-            account.email
-        ));
-        // Use updated token
+    if account.name.as_deref().is_none_or(|name| name.trim().is_empty()) {
         match oauth::get_user_info(&account.token.access_token).await {
             Ok(user_info) => {
-                let display_name = user_info.get_display_name();
-                modules::logger::log_info(&format!(
-                    "Successfully fetched display name: {:?}",
-                    display_name
-                ));
-                account.name = display_name.clone();
-                // Save immediately
-                if let Err(e) =
-                    upsert_account(account.email.clone(), display_name, account.token.clone())
-                {
+                let name = user_info.get_display_name();
+                if let Err(e) = update_saved_account(account, |account| account.name = name.clone()) {
                     modules::logger::log_warn(&format!("Failed to save display name: {}", e));
                 }
             }
-            Err(e) => {
-                modules::logger::log_warn(&format!("Failed to fetch display name: {}", e));
-            }
+            Err(e) => modules::logger::log_warn(&format!("Failed to fetch display name: {}", e)),
         }
     }
 
-    // 2. Query fresh quota and subscription tier, retaining the project fallback.
-    let cached_project_id = cached_project_id_for_quota(account);
-    let result: crate::error::AppResult<(QuotaData, Option<String>)> =
-        modules::fetch_quota_with_cache(
-            &account.token.access_token,
-            &account.email,
-            cached_project_id,
-            account.token.oauth_client_key.as_deref(),
-        )
-        .await;
-
-    // Capture potentially updated project_id and save
-    if let Ok((ref _q, ref project_id)) = result {
-        if project_id.is_some() && *project_id != account.token.project_id {
-            modules::logger::log_info(&format!(
-                "Detected project_id update ({}), saving...",
-                account.email
-            ));
-            account.token.project_id = project_id.clone();
-            if let Err(e) = upsert_account(
-                account.email.clone(),
-                account.name.clone(),
-                account.token.clone(),
-            ) {
-                modules::logger::log_warn(&format!("Failed to sync project_id: {}", e));
-            }
-        }
+    let mut result = query_quota(account).await;
+    if matches!(result, Err(AppError::Network(_, Some(401)))) {
+        modules::logger::log_warn(&format!("401 Unauthorized for {}, forcing refresh...", account.email));
+        renew_token(account, true).await?;
+        result = query_quota(account).await;
     }
 
-    // 3. Handle 401 error
-    if let Err(AppError::Network(_, status)) = result {
-        if let Some(code) = status {
-            if code == 401 {
-                modules::logger::log_warn(&format!(
-                    "401 Unauthorized for {}, forcing refresh...",
-                    account.email
-                ));
-
-                // Force refresh
-                let token_res = match oauth::refresh_access_token_with_client(
-                    &account.token.refresh_token,
-                    Some(&account.id),
-                    account.token.oauth_client_key.as_deref(),
-                )
-                .await
-                {
-                    Ok(t) => t,
-                    Err(e) => {
-                        if e.contains("invalid_grant") {
-                            modules::logger::log_error(&format!(
-                                "Disabling account {} due to invalid_grant during forced refresh (quota check)",
-                                account.email
-                            ));
-                            account.disabled = true;
-                            account.disabled_at = Some(chrono::Utc::now().timestamp());
-                            account.disabled_reason = Some(format!("invalid_grant: {}", e));
-                            let _ = save_account(account);
-                        }
-                        return Err(AppError::OAuth(e));
-                    }
-                };
-
-                let new_token = TokenData::new(
-                    token_res.access_token.clone(),
-                    account.token.refresh_token.clone(),
-                    token_res.expires_in,
-                    account.token.email.clone(),
-                    account.token.project_id.clone(), // Keep original project_id
-                    None,                             // Add None as session_id
-                    account.token.is_gcp_tos,
-                    token_res.id_token.clone(),
-                )
-                .with_oauth_client_key(
-                    token_res
-                        .oauth_client_key
-                        .clone()
-                        .or_else(|| account.token.oauth_client_key.clone()),
-                )
-                .with_granted_scope(
-                    token_res.scope.clone().or_else(|| account.token.granted_scope.clone()),
-                );
-
-                // Re-fetch display name
-                let name = if account.name.is_none()
-                    || account.name.as_ref().map_or(false, |n| n.trim().is_empty())
-                {
-                    match oauth::get_user_info(&token_res.access_token).await {
-                        Ok(user_info) => user_info.get_display_name(),
-                        Err(_) => None,
-                    }
-                } else {
-                    account.name.clone()
-                };
-
-                account.token = new_token.clone();
-                account.name = name.clone();
-                upsert_account(account.email.clone(), name, new_token.clone())
-                    .map_err(AppError::Account)?;
-
-                // Retry query, preserving the same tier-discovery behavior.
-                let retry_cached_project_id = cached_project_id_for_quota(account);
-                let retry_result: crate::error::AppResult<(QuotaData, Option<String>)> =
-                    modules::fetch_quota_with_cache(
-                        &new_token.access_token,
-                        &account.email,
-                        retry_cached_project_id,
-                        new_token.oauth_client_key.as_deref(),
-                    )
-                    .await;
-
-                // Also handle project_id saving during retry
-                if let Ok((ref _q, ref project_id)) = retry_result {
-                    if project_id.is_some() && *project_id != account.token.project_id {
-                        modules::logger::log_info(&format!(
-                            "Detected update of project_id after retry ({}), saving...",
-                            account.email
-                        ));
-                        account.token.project_id = project_id.clone();
-                        let _ = upsert_account(
-                            account.email.clone(),
-                            account.name.clone(),
-                            account.token.clone(),
-                        );
-                    }
-                }
-
-                if let Err(AppError::Network(_, status)) = retry_result {
-                    if let Some(code) = status {
-                        if code == 403 {
-                            let mut q = QuotaData::new();
-                            q.is_forbidden = true;
-                            return Ok(q);
-                        }
-                    }
-                }
-
-                match retry_result {
-                    Ok((q, _)) => {
-                        clear_validation_blocked(account);
-                        return Ok(q);
-                    }
-                    Err(e) => {
-                        if is_validation_required_error(&e) {
-                            mark_validation_blocked(account, &e.to_string());
-                        }
-                        if let Some(cached) = recover_cached_quota_on_rate_limit(account, &e) {
-                            mark_validation_blocked(account, &format_rate_limit_block_reason(&e));
-                            modules::logger::log_warn(&format!(
-                                "Quota API rate-limited for {}, using cached model list as fallback",
-                                account.email
-                            ));
-                            return Ok(cached);
-                        }
-                        return Err(e);
-                    }
-                }
-            }
-        }
-    }
-
-    // fetch_quota already handles 403, with additional local fallback/validation handling.
     match result {
-        Ok((q, _)) => {
+        Ok(quota) => {
             clear_validation_blocked(account);
-            Ok(q)
+            Ok(quota)
         }
         Err(e) => {
             if is_validation_required_error(&e) {

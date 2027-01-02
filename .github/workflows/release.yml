@@ -178,10 +178,14 @@ jobs:
         run: |
           set -euo pipefail
           if node -e "require('@tauri-apps/cli-win32-x64-msvc')" 2>/dev/null; then exit 0; fi
-          CLI_VERSION="$(node -p "require('./node_modules/@tauri-apps/cli/package.json').version")"
+          PACKAGE=node_modules/@tauri-apps/cli-win32-x64-msvc
+          LOCKED="$(node -p "const p = require('./package-lock.json').packages['${PACKAGE}']; p.version + ' ' + p.integrity")"
+          read -r CLI_VERSION INTEGRITY <<< "$LOCKED"
           curl -fLsS "https://registry.npmjs.org/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-${CLI_VERSION}.tgz" -o cli-win32.tgz
-          mkdir -p node_modules/@tauri-apps/cli-win32-x64-msvc
-          tar -xzf cli-win32.tgz -C node_modules/@tauri-apps/cli-win32-x64-msvc --strip-components=1
+          ACTUAL="sha512-$(openssl dgst -sha512 -binary cli-win32.tgz | openssl base64 -A)"
+          if [ "$ACTUAL" != "$INTEGRITY" ]; then echo "::error::The downloaded Tauri CLI does not match package-lock.json"; exit 1; fi
+          mkdir -p "$PACKAGE"
+          tar -xzf cli-win32.tgz -C "$PACKAGE" --strip-components=1
           node -e "require('@tauri-apps/cli-win32-x64-msvc')"
       - name: Build Windows installer
         run: |
