@@ -120,13 +120,19 @@ async function click(selector) {
     assert.ok(element, `Visible element: ${selector}`);
     await command('POST', `/element/${element['element-6066-11e4-a52e-4f735466cecf']}/click`, {});
 }
+async function chooseTheme(theme) {
+    await click('#settings-tab-general');
+    await click(`#settings-panel-general [role=group] button:nth-child(${theme === 'light' ? 2 : 3})`);
+    await until(() => execute("return document.documentElement.classList.contains('dark') === (arguments[0] === 'dark')", [theme]), `${theme} theme applied`);
+    await click('#settings-tab-autoSwitch');
+}
 async function ipc(commandName) {
     assert.ok(['get_data_dir_path', 'get_current_account', 'get_auto_switch_config', 'get_auto_switch_status', 'get_local_token_usage'].includes(commandName));
     const result = await command('POST', '/execute/async', { script: "const done=arguments[arguments.length-1]; window.__TAURI_INTERNALS__.invoke(arguments[0]).then(value=>done({value}),error=>done({error:String(error)}));", args: [commandName] });
     assert.equal(result.error, undefined); return result.value;
 }
 async function screenshot(name, panel = false) {
-    const layout = await execute("return {width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth>innerWidth+1,route:location.pathname,theme:document.documentElement.dataset.theme,text:document.body.innerText.length}");
+    const layout = await execute("return {width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth>innerWidth+1,route:location.pathname,theme:document.documentElement.classList.contains('dark')?'dark':'light',text:document.body.innerText.length}");
     assert.equal(layout.overflow, false); assert.ok(layout.text > 100);
     await command('POST', '/execute/async', { script: 'const done=arguments[arguments.length-1]; document.fonts.ready.then(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))));', args: [] });
     let bytes, pixels;
@@ -214,7 +220,7 @@ try {
         const created = await request('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: binary, ...(windows ? { webviewOptions: { userDataFolder: join(root, 'webview') } } : {}) } } } });
         session = created.sessionId; assert.ok(session); report.session_capabilities = created.capabilities;
         await command('POST', '/timeouts', { script: 15000, pageLoad: 30000, implicit: 0 });
-        await until(() => execute("return document.querySelector('h1')?.textContent === 'Dashboard' && !!window.__TAURI_INTERNALS__"), 'real Tauri dashboard');
+        await until(() => execute("return document.querySelector('h1')?.textContent === 'Overview' && !!window.__TAURI_INTERNALS__"), 'real Tauri dashboard');
         report.processes = await until(() => { const p = appProcesses(binary); return p.length === 1 && p; }, 'owned native app PID');
         assert.equal(await ipc('get_data_dir_path'), data); assert.equal(await ipc('get_current_account'), null);
         assert.equal((await ipc('get_auto_switch_config')).enabled, false); assert.equal((await ipc('get_auto_switch_status')).phase, 'disabled');
@@ -227,11 +233,10 @@ try {
         await click('a[href="/settings"]');
         await click('#settings-tab-autoSwitch');
         await until(() => execute("return !!document.querySelector('#auto-switch-model')"), 'native settings form');
-        assert.equal(await execute("return document.querySelector('#settings-panel-autoSwitch input[type=checkbox]').checked"), false);
+        assert.equal(await execute("return document.querySelector('#settings-panel-autoSwitch [role=switch]').getAttribute('aria-checked')"), 'false');
         assert.equal(await execute("return document.querySelectorAll('input[name=auto-switch-mode]').length"), 2);
         await screenshot('settings-light');
-        await click('nav button[title="Switch to Dark Mode"]');
-        await until(() => execute("return document.documentElement.dataset.theme === 'dark'"), 'dark theme applied');
+        await chooseTheme('dark');
         await screenshot('settings-dark');
         assert.equal(JSON.parse(readFileSync(join(data, 'gui_config.json'))).theme, 'dark');
         // WebDriver rect includes window chrome on some drivers; adjust until the actual viewport is exactly 760 CSS px.
@@ -240,8 +245,7 @@ try {
         assert.equal(await execute('return innerWidth'), 760, '760px native viewport required');
         await screenshot('settings-dark-760');
         assert.equal(await execute("return [...document.querySelectorAll('main input, main select')].filter(e=>e.offsetWidth>2).every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1})"), true);
-        await click('nav button[title="Switch to Light Mode"]');
-        await until(() => execute("return document.documentElement.dataset.theme === 'light'"), 'light theme restored');
+        await chooseTheme('light');
         await screenshot('settings-light-760');
         // Same native WebView, now exercise the compact cross-platform dashboard route.
         await execute("history.pushState({}, '', '/menubar'); dispatchEvent(new PopStateEvent('popstate')); return true");
